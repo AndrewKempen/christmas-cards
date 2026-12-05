@@ -1,0 +1,15 @@
+{
+	"name": "Hand out Christmas cards",
+	"short_name": "Hand out",
+	"id": "/deliver",
+	"start_url": "/deliver",
+	"scope": "/",
+	"display": "standalone",
+	"background_color": "#ffffff",
+	"theme_color": "#14532d",
+	"icons": [
+		{ "src": "/icons/hand-out.svg", "sizes": "any", "type": "image/svg+xml" },
+		{ "src": "/icons/hand-out-192.png", "sizes": "192x192", "type": "image/png" },
+		{ "src": "/icons/hand-out-512.png", "sizes": "512x512", "type": "image/png" }
+	]
+}

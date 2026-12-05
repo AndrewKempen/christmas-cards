@@ -1,0 +1,52 @@
+import { error, json } from '@sveltejs/kit';
+import { and, eq, gt, sql } from 'drizzle-orm';
+import { parseOp, splitName } from '#lib/deliver.js';
+import { isCardStatus, setCard } from '#lib/server/cards.js';
+import { recipient } from '#lib/server/db/schema.js';
+import { seasonFor } from '#lib/season.js';
+import type { RequestHandler } from './$types';
+
+/**
+ * Saves one change from the hand-out page. Every change can be sent again safely,
+ * because the page retries when the signal drops.
+ */
+export const POST: RequestHandler = async ({ request, locals }) => {
+	if (!request.headers.get('content-type')?.includes('application/json')) error(415);
+	const op = parseOp(await request.json().catch(() => null), isCardStatus);
+	if (!op) error(400, 'That change didn’t make sense.');
+
+	const db = locals.db;
+	const year = seasonFor();
+	const by = locals.userEmail;
+
+	if (op.kind === 'set') {
+		const exists = await db
+			.select({ id: recipient.id })
+			.from(recipient)
+			.where(eq(recipient.id, op.id))
+			.get();
+		if (!exists) error(404, 'That person is no longer in the list.');
+		await setCard(db, { id: op.id, year, status: op.status, printRound: op.printRound, by });
+	} else if (op.kind === 'add') {
+		await db.batch([
+			db
+				.insert(recipient)
+				.values({ id: op.id, envelopeName: op.name, ...splitName(op.name), updatedBy: by })
+				.onConflictDoNothing(),
+			setCard(db, { id: op.id, year, status: 'hand_delivered', printRound: null, by })
+		]);
+	} else {
+		// Undo of a quick add. Only ever removes someone just added without an address,
+		// so a stray request can't delete a real entry. Their card row goes with them (cascade).
+		await db
+			.delete(recipient)
+			.where(
+				and(
+					eq(recipient.id, op.id),
+					eq(recipient.address1, ''),
+					gt(recipient.createdAt, sql`(unixepoch() - 86400)`)
+				)
+			);
+	}
+	return json({ ok: true });
+};

@@ -44,7 +44,7 @@ export const defaultQuery: ListQuery = {
 	sort: 'lastName'
 };
 
-const fold = (s: string) =>
+export const fold = (s: string) =>
 	s
 		.normalize('NFD')
 		.replace(/\p{Diacritic}/gu, '')
