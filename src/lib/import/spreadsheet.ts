@@ -98,7 +98,7 @@ export const checkRecipient = (r: ImportedRecipient): { errors: string[]; warnin
 	const warnings: string[] = [];
 	if (!r.envelopeName) errors.push('No name for the envelope');
 	const missing = (['address1', 'city', 'state', 'zip'] as const).filter((k) => !r[k]);
-	if (missing.length === 4) warnings.push('No mailing address (fine if you always hand deliver)');
+	if (missing.length === 4) warnings.push('No mailing address');
 	else if (missing.length > 0) {
 		const labels = { address1: 'street', city: 'city', state: 'state', zip: 'zip' };
 		warnings.push(`Address is missing ${missing.map((m) => labels[m]).join(', ')}`);
