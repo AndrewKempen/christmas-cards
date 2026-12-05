@@ -26,6 +26,7 @@
 		"deploy": "pnpm build && pnpm db:migrate:remote && wrangler deploy"
 	},
 	"devDependencies": {
+		"@anthropic-ai/sdk": "^1.17.0",
 		"@eslint/js": "^10.0.1",
 		"@internationalized/date": "^3.12.4",
 		"@lucide/svelte": "^0.561.0",

@@ -49,7 +49,21 @@ Other useful commands:
    - Note the **team domain** (Zero Trust → Settings, e.g. `yourteam.cloudflareaccess.com`) and the application's **Audience (AUD) tag**.
    - Put both in `wrangler.jsonc` under `vars` (`ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`) and run `pnpm run deploy` again.
 
-4. **Import your spreadsheet** from the Import page. You'll see a preview before anything is saved. Re-importing the same sheet updates people instead of duplicating them.
+4. **Turn on "Address from a photo"** (optional)
+
+   This sends the photo to Claude to read the address. Create an API key at [platform.claude.com](https://platform.claude.com/settings/keys) (add a few dollars of credit; each photo costs about a cent), then:
+
+   ```sh
+   pnpm exec wrangler secret put ANTHROPIC_API_KEY
+   ```
+
+   For `pnpm dev`, copy `.dev.vars.example` to `.dev.vars` and put the key there. Without the key everything else works; the photo button just says it isn't set up.
+
+5. **Import your spreadsheet** from the Import page. You'll see a preview before anything is saved. Re-importing the same sheet updates people instead of duplicating them.
+
+## Address from a photo
+
+On a person's page (and on "Add someone") tap **Address from a photo**, then take a picture or pick one. Claude reads every address it can see; if an envelope has both a return and a delivery address you can switch between them. You then see each field as it is now and as it would become, with the address changes ticked. Nothing is saved until you press **Save changes** (on "Add someone" it fills in the form instead). The name is only ticked if the person has none, and fields Claude found hard to read are flagged. Photos are shrunk on the phone before upload and aren't stored.
 
 ## How data is stored
 

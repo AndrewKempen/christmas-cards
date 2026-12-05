@@ -1,7 +1,9 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { deserialize, enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+	import AddressFromPhoto from '#lib/components/recipients/AddressFromPhoto.svelte';
 	import RecipientForm from '#lib/components/recipients/RecipientForm.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -14,6 +16,19 @@
 
 	const submitOnChange = (event: Event) =>
 		(event.currentTarget as HTMLSelectElement).form?.requestSubmit();
+	const applyAddress = async (changes: Record<string, string>) => {
+		const body = new FormData();
+		for (const [k, v] of Object.entries(changes)) body.set(k, v);
+		const res = await fetch('?/applyAddress', {
+			method: 'POST',
+			body,
+			headers: { 'x-sveltekit-action': 'true' }
+		});
+		const result = deserialize(await res.text());
+		if (result.type !== 'success') throw new Error('Couldn’t save the address. Please try again.');
+		await invalidateAll();
+	};
+
 	const keepValues =
 		() =>
 		async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) =>
@@ -78,6 +93,15 @@
 		</p>
 	{/if}
 </section>
+
+<div class="mb-6">
+	<AddressFromPhoto
+		name={data.person.envelopeName}
+		getCurrent={() => data.person}
+		onapply={applyAddress}
+		applyLabel="Save changes"
+	/>
+</div>
 
 <RecipientForm
 	values={form && 'values' in form && form.values ? form.values : data.person}

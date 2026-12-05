@@ -1,0 +1,2 @@
+# Copy to .dev.vars for `pnpm dev`. Needed only for "Address from a photo".
+ANTHROPIC_API_KEY=
