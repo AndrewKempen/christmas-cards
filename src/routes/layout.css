@@ -118,3 +118,15 @@
 		@apply bg-background text-foreground;
 	}
 }
+
+/* Envelope fonts (TeX Gyre, GUST Font License: see static/fonts/GUST-FONT-LICENSE.txt). */
+@font-face {
+	font-family: 'Envelope Chancery';
+	src: url('/fonts/envelope-chancery.ttf') format('truetype');
+	font-display: swap;
+}
+@font-face {
+	font-family: 'Envelope Gothic';
+	src: url('/fonts/envelope-gothic.ttf') format('truetype');
+	font-display: swap;
+}

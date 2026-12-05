@@ -8,8 +8,10 @@
 	let { children, data }: LayoutProps = $props();
 
 	const links = [
-		{ path: '/' as const, label: 'Recipients' },
-		{ path: '/import' as const, label: 'Import' }
+		{ path: '/' as const, label: 'List' },
+		{ path: '/print' as const, label: 'Print' },
+		{ path: '/import' as const, label: 'Import' },
+		{ path: '/settings' as const, label: 'Settings' }
 	];
 </script>
 
@@ -23,13 +25,14 @@
 	<header class="sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
 		<div class="mx-auto flex max-w-5xl items-center gap-4 px-4 py-3">
 			<a href={resolve('/')} class="font-semibold whitespace-nowrap">
-				🎄 Christmas Cards {data.season}
+				🎄 <span class="hidden sm:inline">Christmas Cards</span>
+				{data.season}
 			</a>
-			<nav class="ml-auto flex gap-1 text-sm">
+			<nav class="ml-auto flex gap-0.5 text-sm">
 				{#each links as link (link.path)}
 					<a
 						href={resolve(link.path)}
-						class="rounded-md px-3 py-1.5 hover:bg-accent"
+						class="rounded-md px-2.5 py-1.5 hover:bg-accent"
 						class:bg-accent={page.url.pathname === link.path}
 						aria-current={page.url.pathname === link.path ? 'page' : undefined}
 					>
