@@ -9,6 +9,7 @@
 		"directory": ".svelte-kit/cloudflare"
 	},
 	"workers_dev": true,
+	"routes": [{ "pattern": "cards.ajkempen.com", "custom_domain": true }],
 	"preview_urls": false,
 	"d1_databases": [
 		{
