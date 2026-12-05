@@ -11,6 +11,8 @@
 	"workers_dev": true,
 	"routes": [{ "pattern": "cards.ajkempen.com", "custom_domain": true }],
 	"preview_urls": false,
+	// Keep request logs so problems like a failed sign-in can be traced in the dashboard.
+	"observability": { "enabled": true },
 	// Workers AI reads addresses from photos (free daily allowance). Optional: set an
 	// ANTHROPIC_API_KEY secret to use Claude instead (paid, better with handwriting).
 	"ai": {
