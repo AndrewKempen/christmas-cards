@@ -1,3 +1,8 @@
 # Copy to .dev.vars for local dev. Optional: only to read address photos with Claude
 # instead of free Workers AI.
 ANTHROPIC_API_KEY=
+
+# Optional: Google Contacts sync (see README). Add http://localhost:5173/settings/google/callback
+# as a redirect URI on the OAuth client to use it in dev.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=

@@ -65,6 +65,32 @@ export const setting = sqliteTable('setting', {
 		.$onUpdate(() => new Date())
 });
 
+/** The Google account whose contacts sync with the list. There's at most one row ('default'). */
+export const googleAccount = sqliteTable('google_account', {
+	id: text('id').primaryKey(),
+	email: text('email').notNull(),
+	/** Encrypted with a key derived from GOOGLE_CLIENT_SECRET. */
+	refreshToken: text('refresh_token').notNull(),
+	accessToken: text('access_token'),
+	accessTokenExpiresAt: integer('access_token_expires_at', { mode: 'timestamp' }),
+	lastSyncedAt: integer('last_synced_at', { mode: 'timestamp' }),
+	...timestamps,
+	updatedBy: text('updated_by')
+});
+
+/** Which Google contact a recipient is synced with, and the values both had after the last sync. */
+export const googleLink = sqliteTable('google_link', {
+	recipientId: text('recipient_id')
+		.primaryKey()
+		.references(() => recipient.id, { onDelete: 'cascade' }),
+	resourceName: text('resource_name').notNull().unique(),
+	/** JSON of the synced fields, used to tell which side changed since. */
+	base: text('base'),
+	syncedAt: integer('synced_at', { mode: 'timestamp' })
+		.notNull()
+		.default(sql`(unixepoch())`)
+});
+
 export type Recipient = typeof recipient.$inferSelect;
 export type NewRecipient = typeof recipient.$inferInsert;
 export type Card = typeof card.$inferSelect;
