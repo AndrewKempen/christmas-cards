@@ -11,6 +11,7 @@
 	import { envelopeDimensions, fonts } from '#lib/settings.js';
 	import { statusLabels } from '#lib/season.js';
 	import { cn } from '#lib/utils.js';
+	import { importFresh } from '#lib/stale-app.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -50,7 +51,9 @@
 	const makePdf = async (people: typeof toPrint, label: string) => {
 		building = true;
 		try {
-			const { buildEnvelopePdf, loadFontFiles } = await import('#lib/envelope.js');
+			const { buildEnvelopePdf, loadFontFiles } = await importFresh(
+				() => import('#lib/envelope.js')
+			);
 			const bytes = await buildEnvelopePdf(
 				people,
 				data.settings,

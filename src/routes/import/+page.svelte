@@ -16,6 +16,7 @@
 		type ParsedImport
 	} from '#lib/import/spreadsheet.js';
 	import { formatAddress } from '#lib/season.js';
+	import { importFresh } from '#lib/stale-app.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -62,7 +63,7 @@
 			if (/\.(csv|tsv|txt)$/i.test(file.name)) {
 				load(parseDelimitedText(await file.text()));
 			} else {
-				const { readSheet } = await import('read-excel-file/browser');
+				const { readSheet } = await importFresh(() => import('read-excel-file/browser'));
 				load(await readSheet(file));
 			}
 		} catch (e) {

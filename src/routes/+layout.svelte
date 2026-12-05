@@ -3,9 +3,20 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import { onMount } from 'svelte';
+	import { reloadIfStale } from '#lib/stale-app.js';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
+
+	// A page left open across a deploy can fail to load code that was renamed; reload once.
+	onMount(() => {
+		const onPreloadError = (event: Event & { payload?: unknown }) => {
+			if (reloadIfStale(event.payload)) event.preventDefault();
+		};
+		window.addEventListener('vite:preloadError', onPreloadError);
+		return () => window.removeEventListener('vite:preloadError', onPreloadError);
+	});
 
 	const links = [
 		{ path: '/' as const, label: 'List' },
