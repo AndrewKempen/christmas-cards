@@ -62,6 +62,7 @@
 		)
 	);
 	const nextRound = $derived((rounds.at(-1) ?? 0) + 1);
+	const missingAddress = $derived(data.recipients.filter((r) => !hasAddress(r)).length);
 	const isFiltered = $derived(
 		query.search !== '' || query.status !== 'all' || query.round !== 'any' || query.noAddress
 	);
@@ -133,6 +134,20 @@
 				<PlusIcon /> <span class="hidden sm:inline">Add</span>
 			</Button>
 		</div>
+
+		{#if missingAddress && !query.noAddress}
+			<button
+				type="button"
+				class="flex w-full items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-left text-sm text-amber-900"
+				onclick={() => (query = { ...query, noAddress: true, status: 'all' })}
+			>
+				<span class="flex-1">
+					{missingAddress}
+					{missingAddress === 1 ? 'person needs' : 'people need'} an address
+				</span>
+				<span class="font-medium underline">Show</span>
+			</button>
+		{/if}
 
 		<div class="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1" role="group" aria-label="Status">
 			{#each ['all', ...statusOrder] as const as s (s)}

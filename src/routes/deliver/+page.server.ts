@@ -1,0 +1,32 @@
+import { and, eq } from 'drizzle-orm';
+import { card, recipient } from '#lib/server/db/schema.js';
+import { seasonFor } from '#lib/season.js';
+import type { DeliverPerson } from '#lib/deliver.js';
+import type { PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ locals }) => {
+	const season = seasonFor();
+	const rows = await locals.db
+		.select({
+			id: recipient.id,
+			envelopeName: recipient.envelopeName,
+			firstName: recipient.firstName,
+			lastName: recipient.lastName,
+			city: recipient.city,
+			address1: recipient.address1,
+			status: card.status,
+			printRound: card.printRound
+		})
+		.from(recipient)
+		.leftJoin(card, and(eq(card.recipientId, recipient.id), eq(card.year, season)))
+		.where(eq(recipient.archived, false));
+
+	const people: DeliverPerson[] = rows.map(({ address1, city, status, printRound, ...r }) => ({
+		...r,
+		city,
+		hasAddress: Boolean(address1 && city),
+		status: status ?? 'pending',
+		printRound: printRound ?? null
+	}));
+	return { people };
+};

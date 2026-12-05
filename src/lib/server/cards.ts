@@ -71,3 +71,22 @@ export const readCardChange = (form: FormData): CardChange | null => {
 	if (action === 'clearRound') return { kind: 'clearRound' };
 	return null;
 };
+
+/** Sets one card exactly (status and round), e.g. to undo a change. */
+export const setCard = (
+	db: Db,
+	{
+		id,
+		year,
+		status,
+		printRound,
+		by
+	}: { id: string; year: number; status: CardStatus; printRound: number | null; by: string }
+) =>
+	db
+		.insert(card)
+		.values({ recipientId: id, year, status, printRound, updatedBy: by })
+		.onConflictDoUpdate({
+			target: [card.recipientId, card.year],
+			set: { status, printRound, updatedBy: by, updatedAt: sql`(unixepoch())` }
+		});

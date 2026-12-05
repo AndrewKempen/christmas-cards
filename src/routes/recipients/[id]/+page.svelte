@@ -45,6 +45,12 @@
 	{/if}
 </div>
 
+{#if !data.person.address1 || !data.person.city}
+	<p class="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+		No mailing address yet. Add it below, or read it from a photo.
+	</p>
+{/if}
+
 <section class="mb-6 rounded-lg border p-4">
 	<h2 class="mb-3 text-sm font-medium">Christmas {data.season}</h2>
 	<div class="flex flex-wrap items-end gap-3">

@@ -20,6 +20,7 @@
 
 	const links = [
 		{ path: '/' as const, label: 'List' },
+		{ path: '/deliver' as const, label: 'Hand out' },
 		{ path: '/print' as const, label: 'Print' },
 		{ path: '/import' as const, label: 'Import' },
 		{ path: '/settings' as const, label: 'Settings' }
@@ -32,28 +33,33 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 </svelte:head>
 
-<div class="min-h-dvh">
-	<header class="sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
-		<div class="mx-auto flex max-w-5xl items-center gap-4 px-4 py-3">
-			<a href={resolve('/')} class="font-semibold whitespace-nowrap">
-				🎄 <span class="hidden sm:inline">Christmas Cards</span>
-				{data.season}
-			</a>
-			<nav class="ml-auto flex gap-0.5 text-sm">
-				{#each links as link (link.path)}
-					<a
-						href={resolve(link.path)}
-						class="rounded-md px-2.5 py-1.5 hover:bg-accent"
-						class:bg-accent={page.url.pathname === link.path}
-						aria-current={page.url.pathname === link.path ? 'page' : undefined}
-					>
-						{link.label}
-					</a>
-				{/each}
-			</nav>
-		</div>
-	</header>
-	<main class="mx-auto max-w-5xl px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-		{@render children()}
-	</main>
-</div>
+{#if page.url.pathname === '/deliver'}
+	<!-- The hand-out page is used one-handed at church, so it has its own minimal header. -->
+	{@render children()}
+{:else}
+	<div class="min-h-dvh">
+		<header class="sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
+			<div class="mx-auto flex max-w-5xl items-center gap-2 px-4 py-3 sm:gap-4">
+				<a href={resolve('/')} class="font-semibold whitespace-nowrap">
+					🎄 <span class="hidden sm:inline">Christmas Cards</span>
+					<span class="hidden min-[370px]:inline">{data.season}</span>
+				</a>
+				<nav class="ml-auto flex text-sm sm:gap-0.5">
+					{#each links as link (link.path)}
+						<a
+							href={resolve(link.path)}
+							class="rounded-md px-1.5 py-1.5 whitespace-nowrap hover:bg-accent sm:px-2.5"
+							class:bg-accent={page.url.pathname === link.path}
+							aria-current={page.url.pathname === link.path ? 'page' : undefined}
+						>
+							{link.label}
+						</a>
+					{/each}
+				</nav>
+			</div>
+		</header>
+		<main class="mx-auto max-w-5xl px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+			{@render children()}
+		</main>
+	</div>
+{/if}
