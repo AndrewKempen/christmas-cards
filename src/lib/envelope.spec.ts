@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { buildEnvelopePdf, canMail, envelopeLines } from './envelope.js';
@@ -39,15 +40,24 @@ describe('canMail', () => {
 });
 
 describe('buildEnvelopePdf', () => {
+	const fontFiles = {
+		Chancery: readFileSync('static/fonts/envelope-chancery.ttf'),
+		Gothic: readFileSync('static/fonts/envelope-gothic.ttf')
+	};
 	it('makes one A7 landscape page per envelope and copes with any characters', async () => {
-		const bytes = await buildEnvelopePdf([smith, { ...smith, envelopeName: 'José Łukasz 王' }], {
-			...defaultSettings,
-			returnAddress: 'The Kempens\n9 Elm Rd\nAustin, TX 78701'
-		});
+		const bytes = await buildEnvelopePdf(
+			[smith, { ...smith, envelopeName: 'José Łukasz 王' }],
+			{ ...defaultSettings, returnAddress: 'The Smiths\n9 Elm Rd\nAustin, TX 78701' },
+			fontFiles
+		);
 		const doc = await PDFDocument.load(bytes);
 		expect(doc.getPageCount()).toBe(2);
 		const { width, height } = doc.getPage(0).getSize();
 		expect([width, height]).toEqual([7.25 * 72, 5.25 * 72]);
+	});
+	it('falls back to built-in fonts when the font files are missing', async () => {
+		const doc = await PDFDocument.load(await buildEnvelopePdf([smith], defaultSettings));
+		expect(doc.getPageCount()).toBe(1);
 	});
 	it('uses a custom size, landscape whichever way it was typed', async () => {
 		const doc = await PDFDocument.load(
@@ -64,12 +74,14 @@ describe('parseSettings', () => {
 	it('clamps and cleans values', () => {
 		const s = parseSettings({
 			returnAddress: ' A \n\n B ',
-			fontSize: '40',
+			addressSize: '40',
+			nameFont: 'Comic',
 			nudgeX: 'x',
 			size: 'huge'
 		});
 		expect(s.returnAddress).toBe('A\nB');
-		expect(s.fontSize).toBe(18);
+		expect(s.addressSize).toBe(18);
+		expect(s.nameFont).toBe('Chancery');
 		expect(s.nudgeX).toBe(0);
 		expect(s.size).toBe('a7');
 	});

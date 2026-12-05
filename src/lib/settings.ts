@@ -7,19 +7,35 @@ export const envelopeSizes = {
 } as const;
 export type EnvelopeSize = keyof typeof envelopeSizes;
 
-export const fonts = { Helvetica: 'Helvetica (clean)', TimesRoman: 'Times (classic)' } as const;
+export const fonts = {
+	Chancery: {
+		label: 'Chancery script (like Monotype Corsiva)',
+		css: "'Envelope Chancery', cursive",
+		file: '/fonts/envelope-chancery.ttf'
+	},
+	Gothic: {
+		label: 'Gothic (like Century Gothic)',
+		css: "'Envelope Gothic', sans-serif",
+		file: '/fonts/envelope-gothic.ttf'
+	},
+	Helvetica: { label: 'Helvetica', css: 'Helvetica, Arial, sans-serif', file: null },
+	TimesRoman: { label: 'Times', css: "'Times New Roman', Times, serif", file: null }
+} as const;
 export type EnvelopeFont = keyof typeof fonts;
 
 export type PrintSettings = {
-	/** One line per row, e.g. "The Kempens\n1 Main St\nBoston, MA 02134". */
+	/** One line per row, e.g. "The Smiths\n1 Main St\nBoston, MA 02134". */
 	returnAddress: string;
 	size: EnvelopeSize;
 	/** Inches, used when size is "custom". */
 	customWidth: number;
 	customHeight: number;
-	font: EnvelopeFont;
-	/** Point size of the recipient address. The return address is a little smaller. */
-	fontSize: number;
+	/** Font and point size for the recipient's name line. */
+	nameFont: EnvelopeFont;
+	nameSize: number;
+	/** Font and point size for the rest of the address. The return address is a little smaller. */
+	addressFont: EnvelopeFont;
+	addressSize: number;
 	/** Shifts everything right/up in millimetres, to line up with how the printer feeds. */
 	nudgeX: number;
 	nudgeY: number;
@@ -30,8 +46,10 @@ export const defaultSettings: PrintSettings = {
 	size: 'a7',
 	customWidth: 7.25,
 	customHeight: 5.25,
-	font: 'Helvetica',
-	fontSize: 12,
+	nameFont: 'Chancery',
+	nameSize: 20,
+	addressFont: 'Gothic',
+	addressSize: 12,
 	nudgeX: 0,
 	nudgeY: 0
 };
@@ -40,6 +58,9 @@ const num = (v: unknown, min: number, max: number, fallback: number) => {
 	const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
 	return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 };
+
+const font = (v: unknown, fallback: EnvelopeFont): EnvelopeFont =>
+	typeof v === 'string' && v in fonts ? (v as EnvelopeFont) : fallback;
 
 /** Accepts anything (stored JSON or form values) and returns valid settings. */
 export const parseSettings = (raw: unknown): PrintSettings => {
@@ -59,8 +80,10 @@ export const parseSettings = (raw: unknown): PrintSettings => {
 		size: typeof r.size === 'string' && r.size in envelopeSizes ? (r.size as EnvelopeSize) : d.size,
 		customWidth: num(r.customWidth, 3, 12, d.customWidth),
 		customHeight: num(r.customHeight, 3, 9, d.customHeight),
-		font: typeof r.font === 'string' && r.font in fonts ? (r.font as EnvelopeFont) : d.font,
-		fontSize: num(r.fontSize, 8, 18, d.fontSize),
+		nameFont: font(r.nameFont, d.nameFont),
+		nameSize: num(r.nameSize, 8, 32, d.nameSize),
+		addressFont: font(r.addressFont, d.addressFont),
+		addressSize: num(r.addressSize, 8, 18, d.addressSize),
 		nudgeX: num(r.nudgeX, -20, 20, d.nudgeX),
 		nudgeY: num(r.nudgeY, -20, 20, d.nudgeY)
 	};

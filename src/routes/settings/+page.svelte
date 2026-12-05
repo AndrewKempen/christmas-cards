@@ -12,6 +12,9 @@
 
 	let { data, form }: PageProps = $props();
 	let size = $state(untrack(() => data.settings.size));
+	let chosen = $state(
+		untrack(() => ({ name: data.settings.nameFont, address: data.settings.addressFont }))
+	);
 	let saving = $state(false);
 </script>
 
@@ -84,28 +87,42 @@
 				<input type="hidden" name="customWidth" value={data.settings.customWidth} />
 				<input type="hidden" name="customHeight" value={data.settings.customHeight} />
 			{/if}
-			<div class="grid grid-cols-2 gap-3">
-				<div class="space-y-1.5">
-					<Label for="font">Font</Label>
-					<NativeSelect id="font" name="font" value={data.settings.font}>
-						{#each Object.entries(fonts) as [key, label] (key)}
-							<NativeSelectOption value={key}>{label}</NativeSelectOption>
-						{/each}
-					</NativeSelect>
+			{#each [{ key: 'name', label: 'Name line', max: 32 }, { key: 'address', label: 'Address', max: 18 }] as const as part (part.key)}
+				<div class="grid grid-cols-[1fr_6rem] gap-3">
+					<div class="space-y-1.5">
+						<Label for="{part.key}Font">{part.label} font</Label>
+						<NativeSelect
+							id="{part.key}Font"
+							name="{part.key}Font"
+							bind:value={chosen[part.key]}
+							class="w-full"
+						>
+							{#each Object.entries(fonts) as [key, f] (key)}
+								<NativeSelectOption value={key}>{f.label}</NativeSelectOption>
+							{/each}
+						</NativeSelect>
+					</div>
+					<div class="space-y-1.5">
+						<Label for="{part.key}Size">Size (pt)</Label>
+						<Input
+							id="{part.key}Size"
+							name="{part.key}Size"
+							type="number"
+							min="8"
+							max={part.max}
+							step="0.5"
+							value={part.key === 'name' ? data.settings.nameSize : data.settings.addressSize}
+						/>
+					</div>
 				</div>
-				<div class="space-y-1.5">
-					<Label for="fontSize">Size (pt)</Label>
-					<Input
-						id="fontSize"
-						name="fontSize"
-						type="number"
-						min="8"
-						max="18"
-						step="0.5"
-						value={data.settings.fontSize}
-					/>
-				</div>
-			</div>
+				<p
+					class="-mt-2 truncate text-lg"
+					style="font-family: {fonts[chosen[part.key]].css}"
+					aria-hidden="true"
+				>
+					{part.key === 'name' ? 'The Smith Family' : '123 Holly Lane, Portland, OR 97201'}
+				</p>
+			{/each}
 		</Card.Content>
 	</Card.Root>
 

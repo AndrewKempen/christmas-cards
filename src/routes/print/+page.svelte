@@ -8,7 +8,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { canMail, envelopeLines } from '#lib/envelope.js';
-	import { envelopeDimensions } from '#lib/settings.js';
+	import { envelopeDimensions, fonts } from '#lib/settings.js';
 	import { statusLabels } from '#lib/season.js';
 	import { cn } from '#lib/utils.js';
 	import type { PageProps } from './$types';
@@ -50,8 +50,12 @@
 	const makePdf = async (people: typeof toPrint, label: string) => {
 		building = true;
 		try {
-			const { buildEnvelopePdf } = await import('#lib/envelope.js');
-			const bytes = await buildEnvelopePdf(people, data.settings);
+			const { buildEnvelopePdf, loadFontFiles } = await import('#lib/envelope.js');
+			const bytes = await buildEnvelopePdf(
+				people,
+				data.settings,
+				await loadFontFiles(data.settings)
+			);
 			if (pdfUrl) URL.revokeObjectURL(pdfUrl);
 			pdfUrl = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }));
 			pdfLabel = label;
@@ -115,27 +119,39 @@
 
 		{#if sample}
 			<!-- Rough preview of the layout. The PDF is what actually prints. -->
-			<div
-				class="relative mx-auto w-full max-w-md rounded-sm border bg-white shadow-sm"
-				style="aspect-ratio: {size.width} / {size.height}; font-family: {data.settings.font ===
-				'TimesRoman'
-					? 'Times New Roman, serif'
-					: 'Helvetica, Arial, sans-serif'}; color: black"
-				aria-label="Envelope preview"
-			>
+			<div class="mx-auto w-full max-w-md" style="container-type: inline-size">
 				<div
-					class="absolute top-[7%] left-[5%] text-[clamp(6px,1.9vw,9px)] leading-tight whitespace-pre-line"
+					class="relative w-full rounded-sm border bg-white text-black shadow-sm"
+					style="aspect-ratio: {size.width} / {size.height}; --pt: calc(100cqw / {size.width * 72})"
+					aria-label="Envelope preview"
 				>
-					{data.settings.returnAddress || 'Return address'}
+					<div
+						class="absolute leading-[1.25] whitespace-pre-line"
+						style="left: {(0.375 / size.width) * 100}%; top: {(0.375 / size.height) *
+							100}%; font-family: {fonts[data.settings.addressFont]
+							.css}; font-size: calc(var(--pt) * {Math.max(7, data.settings.addressSize - 2)})"
+					>
+						{data.settings.returnAddress || 'Return address'}
+					</div>
+					<div
+						class="absolute top-[55%] left-[36%] -translate-y-1/2 leading-[1.25] whitespace-nowrap"
+					>
+						{#each envelopeLines(sample) as line, i (i)}
+							<div
+								style="font-family: {fonts[
+									i === 0 ? data.settings.nameFont : data.settings.addressFont
+								].css}; font-size: calc(var(--pt) * {i === 0
+									? data.settings.nameSize
+									: data.settings.addressSize})"
+							>
+								{line}
+							</div>
+						{/each}
+					</div>
+					<div
+						class="absolute top-[7%] right-[5%] h-[22%] w-[13%] border border-dashed border-gray-300"
+					></div>
 				</div>
-				<div
-					class="absolute top-[42%] left-[38%] text-[clamp(8px,2.4vw,11px)] leading-tight whitespace-nowrap"
-				>
-					{#each envelopeLines(sample) as line (line)}<div>{line}</div>{/each}
-				</div>
-				<div
-					class="absolute top-[7%] right-[5%] h-[22%] w-[13%] border border-dashed border-gray-300"
-				></div>
 			</div>
 		{/if}
 
