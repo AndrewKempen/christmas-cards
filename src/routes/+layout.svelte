@@ -1,0 +1,43 @@
+<script lang="ts">
+	import './layout.css';
+	import favicon from '#lib/assets/favicon.svg';
+	import { page } from '$app/state';
+	import { resolve } from '$app/paths';
+	import type { LayoutProps } from './$types';
+
+	let { children, data }: LayoutProps = $props();
+
+	const links = [
+		{ path: '/' as const, label: 'Recipients' },
+		{ path: '/import' as const, label: 'Import' }
+	];
+</script>
+
+<svelte:head>
+	<link rel="icon" href={favicon} />
+	<title>Christmas Cards</title>
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+</svelte:head>
+
+<div class="min-h-dvh">
+	<header class="sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
+		<div class="mx-auto flex max-w-5xl items-center gap-4 px-4 py-3">
+			<a href={resolve('/')} class="font-semibold">🎄 Christmas Cards {data.season}</a>
+			<nav class="ml-auto flex gap-1 text-sm">
+				{#each links as link (link.path)}
+					<a
+						href={resolve(link.path)}
+						class="rounded-md px-3 py-1.5 hover:bg-accent"
+						class:bg-accent={page.url.pathname === link.path}
+						aria-current={page.url.pathname === link.path ? 'page' : undefined}
+					>
+						{link.label}
+					</a>
+				{/each}
+			</nav>
+		</div>
+	</header>
+	<main class="mx-auto max-w-5xl px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+		{@render children()}
+	</main>
+</div>
