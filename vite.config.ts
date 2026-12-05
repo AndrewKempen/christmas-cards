@@ -12,7 +12,9 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			// Workers AI (address from a photo) only runs on Cloudflare, so in `pnpm dev` it needs
+			// `wrangler login`. It's off unless you run `pnpm dev:ai`, so dev works without an account.
+			adapter: adapter({ platformProxy: { remoteBindings: process.env.CF_REMOTE === '1' } })
 		})
 	],
 	// Keep a single copy of SvelteKit on the server in dev. If Vite pre-bundles it, `redirect()`

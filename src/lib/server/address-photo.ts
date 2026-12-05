@@ -74,17 +74,63 @@ const toBase64 = (bytes: Uint8Array) => {
 	return btoa(bin);
 };
 
-export const readAddressesFromPhoto = async (opts: {
-	apiKey: string;
-	image: Uint8Array;
-	mediaType: ImageType;
-	recipientName?: string;
-}): Promise<Result> => {
-	const client = new Anthropic({ apiKey: opts.apiKey, maxRetries: 1, timeout: 60_000 });
-	const hint = opts.recipientName
-		? `Recipient we're updating: ${opts.recipientName}`
-		: 'This is for a new recipient.';
+type Raw = {
+	addresses?: (Record<AddressField, string> & { label: string; unsure?: AddressField[] })[];
+	problem?: string;
+};
 
+/** Tidies the model's JSON into what the review screen needs. */
+export const toResult = (raw: Raw): Result => {
+	const addresses = (raw.addresses ?? [])
+		.map((a) => ({
+			...tidyAddress(a),
+			label: String(a.label || 'Address').slice(0, 60),
+			unsure: (a.unsure ?? []).filter((f) => (ADDRESS_FIELDS as readonly string[]).includes(f))
+		}))
+		.filter((a) => a.address1 || a.city || a.zip);
+	return {
+		addresses,
+		problem: addresses.length ? '' : raw.problem || "Couldn't find an address in this photo."
+	};
+};
+
+type Photo = { image: Uint8Array; mediaType: ImageType; recipientName?: string };
+
+const hintFor = (name?: string) =>
+	`${name ? `Recipient we're updating: ${name}` : 'This is for a new recipient.'}\nRead the addresses in this photo.`;
+
+/** Free: Cloudflare Workers AI (10,000 neurons a day; one photo uses roughly 20-60). */
+export const WORKERS_AI_MODEL = '@cf/google/gemma-4-26b-a4b-it';
+
+export const readWithWorkersAi = async (ai: Ai, photo: Photo): Promise<Result> => {
+	const dataUrl = `data:${photo.mediaType};base64,${toBase64(photo.image)}`;
+	const run = ai.run.bind(ai) as unknown as (model: string, input: unknown) => Promise<unknown>;
+	const out = (await run(WORKERS_AI_MODEL, {
+		messages: [
+			{ role: 'system', content: system },
+			{
+				role: 'user',
+				content: [
+					{ type: 'image_url', image_url: { url: dataUrl } },
+					{ type: 'text', text: hintFor(photo.recipientName) }
+				]
+			}
+		],
+		response_format: {
+			type: 'json_schema',
+			json_schema: { name: 'addresses', schema, strict: true }
+		},
+		max_tokens: 3000
+	})) as { response?: unknown; choices?: { message?: { content?: string } }[] };
+	const content = out.choices?.[0]?.message?.content ?? out.response;
+	if (content && typeof content === 'object') return toResult(content);
+	if (typeof content !== 'string') throw new Error('No answer from Workers AI');
+	return toResult(JSON.parse(content) as Raw);
+};
+
+/** Paid, better with handwriting: the Claude API. Used when ANTHROPIC_API_KEY is set. */
+export const readWithClaude = async (apiKey: string, photo: Photo): Promise<Result> => {
+	const client = new Anthropic({ apiKey, maxRetries: 1, timeout: 60_000 });
 	const response = await client.beta.messages.create({
 		model: MODEL,
 		max_tokens: 4000,
@@ -98,9 +144,9 @@ export const readAddressesFromPhoto = async (opts: {
 				content: [
 					{
 						type: 'image',
-						source: { type: 'base64', media_type: opts.mediaType, data: toBase64(opts.image) }
+						source: { type: 'base64', media_type: photo.mediaType, data: toBase64(photo.image) }
 					},
-					{ type: 'text', text: `${hint}\nRead the addresses in this photo.` }
+					{ type: 'text', text: hintFor(photo.recipientName) }
 				]
 			}
 		]
@@ -111,20 +157,5 @@ export const readAddressesFromPhoto = async (opts: {
 	}
 	const text = response.content.find((b) => b.type === 'text');
 	if (!text || text.type !== 'text') throw new Error('No answer from the model');
-	const parsed = JSON.parse(text.text) as {
-		addresses: (Record<AddressField, string> & { label: string; unsure: AddressField[] })[];
-		problem: string;
-	};
-
-	const addresses = parsed.addresses
-		.map((a) => ({
-			...tidyAddress(a),
-			label: String(a.label || 'Address').slice(0, 60),
-			unsure: (a.unsure ?? []).filter((f) => (ADDRESS_FIELDS as readonly string[]).includes(f))
-		}))
-		.filter((a) => a.address1 || a.city || a.zip);
-	return {
-		addresses,
-		problem: addresses.length ? '' : parsed.problem || "Couldn't find an address in this photo."
-	};
+	return toResult(JSON.parse(text.text) as Raw);
 };

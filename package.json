@@ -9,6 +9,7 @@
 	},
 	"scripts": {
 		"dev": "vite dev",
+		"dev:ai": "CF_REMOTE=1 vite dev",
 		"build": "wrangler types --include-main-module=false --strict-vars=false && vite build",
 		"preview": "wrangler dev .svelte-kit/cloudflare/_worker.js --port 4173",
 		"prepare": "(wrangler types --include-main-module=false --strict-vars=false && svelte-kit sync) || echo ''",

@@ -10,6 +10,11 @@
 	},
 	"workers_dev": true,
 	"preview_urls": false,
+	// Workers AI reads addresses from photos (free daily allowance). Optional: set an
+	// ANTHROPIC_API_KEY secret to use Claude instead (paid, better with handwriting).
+	"ai": {
+		"binding": "AI"
+	},
 	"d1_databases": [
 		{
 			"binding": "DB",
