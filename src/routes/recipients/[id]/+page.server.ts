@@ -2,6 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { card, recipient } from '#lib/server/db/schema.js';
 import { readRecipientForm } from '#lib/recipients.js';
+import { readAddressForm } from '#lib/address-photo.js';
 import { readCardChange, updateCards } from '#lib/server/cards.js';
 import { seasonFor } from '#lib/season.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -35,6 +36,21 @@ export const actions: Actions = {
 			.set({ ...values, updatedBy: locals.userEmail })
 			.where(eq(recipient.id, params.id));
 		redirect(303, '/');
+	},
+	/** Saves only the address fields the person ticked after reading a photo. */
+	applyAddress: async ({ request, locals, params }) => {
+		const [person] = await locals.db
+			.select({ country: recipient.country })
+			.from(recipient)
+			.where(eq(recipient.id, params.id));
+		if (!person) error(404, 'That person is no longer in the list.');
+		const changes = readAddressForm(await request.formData(), person.country);
+		if (!Object.keys(changes).length) return fail(400, { errors: ['Nothing to change.'] });
+		await locals.db
+			.update(recipient)
+			.set({ ...changes, updatedBy: locals.userEmail })
+			.where(eq(recipient.id, params.id));
+		return { saved: true };
 	},
 	cards: async ({ request, locals, params }) => {
 		const change = readCardChange(await request.formData());

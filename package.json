@@ -10,6 +10,7 @@
 	},
 	"scripts": {
 		"dev": "vite dev",
+		"dev:ai": "CF_REMOTE=1 vite dev",
 		"build": "wrangler types --include-main-module=false --strict-vars=false && vite build",
 		"preview": "wrangler dev .svelte-kit/cloudflare/_worker.js --port 4173",
 		"prepare": "(wrangler types --include-main-module=false --strict-vars=false && svelte-kit sync) || echo ''",
@@ -27,6 +28,7 @@
 		"deploy": "pnpm build && pnpm db:migrate:remote && wrangler deploy"
 	},
 	"devDependencies": {
+		"@anthropic-ai/sdk": "^1.17.0",
 		"@eslint/js": "^10.0.1",
 		"@internationalized/date": "^3.12.4",
 		"@lucide/svelte": "^0.561.0",
