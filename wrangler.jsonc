@@ -1,0 +1,29 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "christmas-cards",
+	"compatibility_date": "2026-12-05",
+	"compatibility_flags": ["nodejs_als"],
+	"main": ".svelte-kit/cloudflare/_worker.js",
+	"assets": {
+		"binding": "ASSETS",
+		"directory": ".svelte-kit/cloudflare"
+	},
+	"workers_dev": true,
+	"preview_urls": false,
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "christmas-cards",
+			// Replace with the id printed by `pnpm exec wrangler d1 create christmas-cards`
+			"database_id": "00000000-0000-0000-0000-000000000000",
+			"migrations_dir": "drizzle"
+		}
+	],
+	"vars": {
+		// Cloudflare Access settings (see README). Both must be set in production.
+		// Team domain looks like "yourteam.cloudflareaccess.com".
+		"ACCESS_TEAM_DOMAIN": "",
+		// The "Application Audience (AUD) Tag" from the Access application.
+		"ACCESS_AUD": ""
+	}
+}

@@ -1,0 +1,214 @@
+/**
+ * Turns rows from the family's existing spreadsheet (or anything pasted from Excel)
+ * into recipient records. Shared by the browser (for the preview) and the server
+ * (which re-validates before writing).
+ */
+
+export type ImportField =
+	| 'printRound'
+	| 'firstName'
+	| 'lastName'
+	| 'envelopeName'
+	| 'address1'
+	| 'address2'
+	| 'city'
+	| 'state'
+	| 'zip'
+	| 'country'
+	| 'email'
+	| 'phone';
+
+/** Header names we recognise for each field, compared after normalising (lowercase, letters and digits only). */
+const HEADER_ALIASES: Record<ImportField, string[]> = {
+	printRound: ['printround', 'round'],
+	firstName: ['firstname', 'first'],
+	lastName: ['lastname', 'last', 'surname'],
+	envelopeName: ['nametobeprintedonenvelope', 'envelopename', 'nameonenvelope', 'printedname'],
+	address1: ['streetaddress', 'address', 'address1', 'street', 'streetaddressline1'],
+	address2: ['streetaddressline2', 'address2', 'addressline2', 'apt', 'unit'],
+	city: ['city', 'town'],
+	state: ['state', 'province', 'region'],
+	zip: ['zipcode', 'zip', 'postalcode', 'postcode'],
+	country: ['country'],
+	email: ['emailaddress', 'email'],
+	phone: ['phonenumber', 'phone', 'mobile']
+};
+
+export type ImportedRecipient = {
+	firstName: string;
+	lastName: string;
+	envelopeName: string;
+	address1: string;
+	address2: string;
+	city: string;
+	state: string;
+	zip: string;
+	country: string;
+	email: string;
+	phone: string;
+};
+
+export type ImportRow = {
+	/** 1-based row number in the source sheet, counting the header row, so it matches what Excel shows. */
+	sourceRow: number;
+	recipient: ImportedRecipient;
+	printRound: number | null;
+	/** Problems that mean the row can't be imported as-is. */
+	errors: string[];
+	/** Things worth a look, but the row can still be imported. */
+	warnings: string[];
+};
+
+export type ParsedImport = {
+	/** Which spreadsheet column fed each field (by header text), for showing the mapping. */
+	mapping: Partial<Record<ImportField, string>>;
+	unmappedHeaders: string[];
+	rows: ImportRow[];
+};
+
+export type Cell = string | number | boolean | Date | null | undefined;
+
+const normaliseHeader = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+const cellToString = (c: Cell): string => {
+	if (c === null || c === undefined) return '';
+	if (c instanceof Date) return c.toISOString().slice(0, 10);
+	return String(c).replace(/\s+/g, ' ').trim();
+};
+
+/** Excel often stores zip codes as numbers, which drops leading zeros (02134 -> 2134). */
+export const normaliseZip = (zip: string, country: string): string => {
+	const isUS = !country || /^(us|usa|united states( of america)?)$/i.test(country.trim());
+	if (isUS && /^\d{3,4}$/.test(zip)) return zip.padStart(5, '0');
+	if (isUS && /^\d{9}$/.test(zip)) return `${zip.slice(0, 5)}-${zip.slice(5)}`;
+	return zip;
+};
+
+export const parseRound = (raw: string): { value: number | null; error?: string } => {
+	if (!raw) return { value: null };
+	const n = Number(raw.replace(/^round\s*/i, ''));
+	if (!Number.isInteger(n) || n < 1)
+		return { value: null, error: `Print round "${raw}" isn't a whole number` };
+	return { value: n };
+};
+
+/** Validates and tidies one recipient. Used for imports and (later) for the edit form. */
+export const checkRecipient = (r: ImportedRecipient): { errors: string[]; warnings: string[] } => {
+	const errors: string[] = [];
+	const warnings: string[] = [];
+	if (!r.envelopeName) errors.push('No name for the envelope');
+	const missing = (['address1', 'city', 'state', 'zip'] as const).filter((k) => !r[k]);
+	if (missing.length === 4) warnings.push('No mailing address');
+	else if (missing.length > 0) {
+		const labels = { address1: 'street', city: 'city', state: 'state', zip: 'zip' };
+		warnings.push(`Address is missing ${missing.map((m) => labels[m]).join(', ')}`);
+	}
+	if (r.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.email)) warnings.push('Email looks wrong');
+	return { errors, warnings };
+};
+
+/**
+ * Parse a sheet given as rows of cells. The first non-empty row is treated as the header.
+ */
+export const parseSheet = (sheet: Cell[][]): ParsedImport => {
+	const headerIndex = sheet.findIndex((row) => row.some((c) => cellToString(c) !== ''));
+	if (headerIndex === -1) return { mapping: {}, unmappedHeaders: [], rows: [] };
+
+	const headers = sheet[headerIndex].map(cellToString);
+	const columnFor: Partial<Record<ImportField, number>> = {};
+	const mapping: Partial<Record<ImportField, string>> = {};
+	const unmappedHeaders: string[] = [];
+
+	headers.forEach((header, i) => {
+		if (!header) return;
+		const key = normaliseHeader(header);
+		const field = (Object.keys(HEADER_ALIASES) as ImportField[]).find(
+			(f) => columnFor[f] === undefined && HEADER_ALIASES[f].includes(key)
+		);
+		if (field) {
+			columnFor[field] = i;
+			mapping[field] = header;
+		} else unmappedHeaders.push(header);
+	});
+
+	const get = (row: Cell[], f: ImportField) =>
+		columnFor[f] === undefined ? '' : cellToString(row[columnFor[f]]);
+
+	const rows: ImportRow[] = [];
+	sheet.slice(headerIndex + 1).forEach((row, offset) => {
+		if (!row.some((c) => cellToString(c) !== '')) return;
+
+		const firstName = get(row, 'firstName');
+		const lastName = get(row, 'lastName');
+		const country = get(row, 'country');
+		const recipient: ImportedRecipient = {
+			firstName,
+			lastName,
+			envelopeName: get(row, 'envelopeName'),
+			address1: get(row, 'address1'),
+			address2: get(row, 'address2'),
+			city: get(row, 'city'),
+			state: get(row, 'state'),
+			zip: normaliseZip(get(row, 'zip'), country),
+			country,
+			email: get(row, 'email'),
+			phone: get(row, 'phone')
+		};
+
+		const warnings: string[] = [];
+		if (!recipient.envelopeName && (firstName || lastName)) {
+			recipient.envelopeName = [firstName, lastName].filter(Boolean).join(' ');
+			warnings.push(`No envelope name, so using "${recipient.envelopeName}"`);
+		}
+
+		const round = parseRound(get(row, 'printRound'));
+		const checked = checkRecipient(recipient);
+		rows.push({
+			sourceRow: headerIndex + offset + 2,
+			recipient,
+			printRound: round.value,
+			errors: checked.errors,
+			warnings: [...warnings, ...checked.warnings, ...(round.error ? [round.error] : [])]
+		});
+	});
+
+	return { mapping, unmappedHeaders, rows };
+};
+
+/** Parse text copied from Excel (tab separated) or a CSV file. */
+export const parseDelimitedText = (text: string): Cell[][] => {
+	const delimiter = text.includes('\t') ? '\t' : ',';
+	const rows: string[][] = [];
+	let row: string[] = [];
+	let field = '';
+	let quoted = false;
+	for (let i = 0; i < text.length; i++) {
+		const ch = text[i];
+		if (quoted) {
+			if (ch === '"' && text[i + 1] === '"') {
+				field += '"';
+				i++;
+			} else if (ch === '"') quoted = false;
+			else field += ch;
+		} else if (ch === '"' && field === '') quoted = true;
+		else if (ch === delimiter) {
+			row.push(field);
+			field = '';
+		} else if (ch === '\n' || ch === '\r') {
+			if (ch === '\r' && text[i + 1] === '\n') i++;
+			row.push(field);
+			rows.push(row);
+			row = [];
+			field = '';
+		} else field += ch;
+	}
+	if (field !== '' || row.length) {
+		row.push(field);
+		rows.push(row);
+	}
+	return rows;
+};
+
+/** Key used to spot the same household already in the database. */
+export const matchKey = (r: Pick<ImportedRecipient, 'envelopeName' | 'address1'>) =>
+	`${normaliseHeader(r.envelopeName)}|${normaliseHeader(r.address1)}`;
