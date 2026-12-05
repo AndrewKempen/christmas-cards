@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import {
+	defaultQuery,
+	filterRecipients,
+	queryFromParams,
+	queryToParams,
+	type ListRecipient
+} from './list.js';
+
+const base: ListRecipient = {
+	id: '',
+	envelopeName: '',
+	firstName: '',
+	lastName: '',
+	address1: '1 Main St',
+	address2: '',
+	city: 'Boston',
+	state: 'MA',
+	zip: '02134',
+	country: '',
+	status: 'pending',
+	printRound: null,
+	updatedAt: 0
+};
+const people: ListRecipient[] = [
+	{
+		...base,
+		id: 'a',
+		envelopeName: 'The Smiths',
+		lastName: 'Smith',
+		status: 'mailed',
+		printRound: 1,
+		updatedAt: 3
+	},
+	{
+		...base,
+		id: 'b',
+		envelopeName: 'José Álvarez',
+		lastName: 'Álvarez',
+		city: 'Austin',
+		state: 'TX',
+		updatedAt: 1
+	},
+	{
+		...base,
+		id: 'c',
+		envelopeName: 'Grandma Rose',
+		address1: '',
+		city: '',
+		status: 'hand_delivered',
+		updatedAt: 2
+	},
+	{
+		...base,
+		id: 'd',
+		envelopeName: 'The Lees',
+		lastName: 'Lee',
+		status: 'to_mail',
+		printRound: 2,
+		updatedAt: 0
+	}
+];
+const ids = (list: ListRecipient[]) => list.map((r) => r.id);
+
+describe('filterRecipients', () => {
+	it('sorts by last name with blanks last', () => {
+		expect(ids(filterRecipients(people, defaultQuery))).toEqual(['b', 'd', 'a', 'c']);
+	});
+	it('searches names and addresses, ignoring accents and case', () => {
+		expect(ids(filterRecipients(people, { ...defaultQuery, search: 'jose' }))).toEqual(['b']);
+		expect(ids(filterRecipients(people, { ...defaultQuery, search: 'boston smith' }))).toEqual([
+			'a'
+		]);
+	});
+	it('filters by status, round and missing address', () => {
+		expect(ids(filterRecipients(people, { ...defaultQuery, status: 'to_mail' }))).toEqual(['d']);
+		expect(ids(filterRecipients(people, { ...defaultQuery, round: '1' }))).toEqual(['a']);
+		expect(ids(filterRecipients(people, { ...defaultQuery, round: 'none' }))).toEqual(['b', 'c']);
+		expect(ids(filterRecipients(people, { ...defaultQuery, noAddress: true }))).toEqual(['c']);
+	});
+	it('sorts by round, place and recency', () => {
+		expect(ids(filterRecipients(people, { ...defaultQuery, sort: 'round' }))).toEqual([
+			'a',
+			'd',
+			'b',
+			'c'
+		]);
+		expect(ids(filterRecipients(people, { ...defaultQuery, sort: 'place' }))).toEqual([
+			'd',
+			'a',
+			'c',
+			'b'
+		]);
+		expect(ids(filterRecipients(people, { ...defaultQuery, sort: 'recent' }))).toEqual([
+			'a',
+			'c',
+			'b',
+			'd'
+		]);
+	});
+});
+
+describe('query params', () => {
+	it('round-trips and ignores junk', () => {
+		const q = {
+			search: 'smith',
+			status: 'mailed',
+			round: '2',
+			noAddress: true,
+			sort: 'recent'
+		} as const;
+		expect(queryFromParams(queryToParams(q))).toEqual(q);
+		expect(queryToParams(defaultQuery).toString()).toBe('');
+		expect(queryFromParams(new URLSearchParams('status=bogus&sort=nope'))).toEqual(defaultQuery);
+	});
+});

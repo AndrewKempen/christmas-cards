@@ -1,0 +1,136 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import type { RecipientValues } from '#lib/recipients.js';
+	import type { Snippet } from 'svelte';
+
+	let {
+		values,
+		errors = [],
+		submitLabel,
+		cancelHref,
+		extra
+	}: {
+		values: RecipientValues;
+		errors?: string[];
+		submitLabel: string;
+		cancelHref: string;
+		extra?: Snippet;
+	} = $props();
+
+	let saving = $state(false);
+</script>
+
+<form
+	method="POST"
+	action="?/save"
+	class="space-y-5"
+	use:enhance={() => {
+		saving = true;
+		return async ({ update }) => {
+			await update({ reset: false });
+			saving = false;
+		};
+	}}
+>
+	{#if errors.length}
+		<div
+			class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
+		>
+			{#each errors as e (e)}<p>{e}</p>{/each}
+		</div>
+	{/if}
+
+	<fieldset class="space-y-3">
+		<div class="space-y-1.5">
+			<Label for="envelopeName">Name on envelope</Label>
+			<Input
+				id="envelopeName"
+				name="envelopeName"
+				value={values.envelopeName}
+				placeholder="The Smith Family"
+				autocomplete="off"
+			/>
+			<p class="text-xs text-muted-foreground">Leave blank to use first and last name.</p>
+		</div>
+		<div class="grid grid-cols-2 gap-3">
+			<div class="space-y-1.5">
+				<Label for="firstName">First name</Label>
+				<Input id="firstName" name="firstName" value={values.firstName} autocomplete="off" />
+			</div>
+			<div class="space-y-1.5">
+				<Label for="lastName">Last name</Label>
+				<Input id="lastName" name="lastName" value={values.lastName} autocomplete="off" />
+			</div>
+		</div>
+	</fieldset>
+
+	<fieldset class="space-y-3">
+		<legend class="mb-2 text-sm font-medium">Mailing address</legend>
+		<div class="space-y-1.5">
+			<Label for="address1">Street address</Label>
+			<Input id="address1" name="address1" value={values.address1} autocomplete="off" />
+		</div>
+		<div class="space-y-1.5">
+			<Label for="address2">Apartment, unit, etc.</Label>
+			<Input id="address2" name="address2" value={values.address2} autocomplete="off" />
+		</div>
+		<div class="grid grid-cols-6 gap-3">
+			<div class="col-span-6 space-y-1.5 sm:col-span-3">
+				<Label for="city">City</Label>
+				<Input id="city" name="city" value={values.city} autocomplete="off" />
+			</div>
+			<div class="col-span-2 space-y-1.5 sm:col-span-1">
+				<Label for="state">State</Label>
+				<Input id="state" name="state" value={values.state} autocomplete="off" />
+			</div>
+			<div class="col-span-4 space-y-1.5 sm:col-span-2">
+				<Label for="zip">Zip code</Label>
+				<Input id="zip" name="zip" value={values.zip} inputmode="numeric" autocomplete="off" />
+			</div>
+		</div>
+		<div class="space-y-1.5">
+			<Label for="country">Country</Label>
+			<Input
+				id="country"
+				name="country"
+				value={values.country}
+				placeholder="Leave blank for USA"
+				autocomplete="off"
+			/>
+		</div>
+	</fieldset>
+
+	<fieldset class="space-y-3">
+		<legend class="mb-2 text-sm font-medium">Contact</legend>
+		<div class="grid gap-3 sm:grid-cols-2">
+			<div class="space-y-1.5">
+				<Label for="email">Email</Label>
+				<Input id="email" name="email" type="email" value={values.email} autocomplete="off" />
+			</div>
+			<div class="space-y-1.5">
+				<Label for="phone">Phone</Label>
+				<Input id="phone" name="phone" type="tel" value={values.phone} autocomplete="off" />
+			</div>
+		</div>
+		<div class="space-y-1.5">
+			<Label for="notes">Notes</Label>
+			<Textarea id="notes" name="notes" value={values.notes} rows={3} />
+		</div>
+	</fieldset>
+
+	{@render extra?.()}
+
+	<div
+		class="sticky bottom-0 -mx-4 flex gap-2 border-t bg-background/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur"
+	>
+		<Button type="submit" disabled={saving} class="flex-1 sm:flex-none">
+			{saving ? 'Saving…' : submitLabel}
+		</Button>
+		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+		<Button variant="outline" href={cancelHref}>Cancel</Button>
+	</div>
+</form>

@@ -22,7 +22,9 @@
 <div class="min-h-dvh">
 	<header class="sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
 		<div class="mx-auto flex max-w-5xl items-center gap-4 px-4 py-3">
-			<a href={resolve('/')} class="font-semibold">🎄 Christmas Cards {data.season}</a>
+			<a href={resolve('/')} class="font-semibold whitespace-nowrap">
+				🎄 Christmas Cards {data.season}
+			</a>
 			<nav class="ml-auto flex gap-1 text-sm">
 				{#each links as link (link.path)}
 					<a
