@@ -9,21 +9,21 @@
 		"directory": ".svelte-kit/cloudflare"
 	},
 	"workers_dev": true,
+	"routes": [{ "pattern": "cards.ajkempen.com", "custom_domain": true }],
 	"preview_urls": false,
 	"d1_databases": [
 		{
 			"binding": "DB",
 			"database_name": "christmas-cards",
-			// Replace with the id printed by `pnpm exec wrangler d1 create christmas-cards`
-			"database_id": "00000000-0000-0000-0000-000000000000",
+			"database_id": "0c276339-9592-4ae8-9e02-7d0cff828729",
 			"migrations_dir": "drizzle"
 		}
 	],
 	"vars": {
 		// Cloudflare Access settings (see README). Both must be set in production.
 		// Team domain looks like "yourteam.cloudflareaccess.com".
-		"ACCESS_TEAM_DOMAIN": "",
+		"ACCESS_TEAM_DOMAIN": "ajkempen.cloudflareaccess.com",
 		// The "Application Audience (AUD) Tag" from the Access application.
-		"ACCESS_AUD": ""
+		"ACCESS_AUD": "dcf1e71bee999e1c50d1ee1fbb79f2d617feb8a833ef89702214152cf13ad73e"
 	}
 }
