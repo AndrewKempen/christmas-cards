@@ -22,6 +22,7 @@
 		{ path: '/' as const, label: 'List' },
 		{ path: '/print' as const, label: 'Print' },
 		{ path: '/import' as const, label: 'Import' },
+		{ path: '/sync' as const, label: 'Sync' },
 		{ path: '/settings' as const, label: 'Settings' }
 	];
 </script>
@@ -43,7 +44,7 @@
 				{#each links as link (link.path)}
 					<a
 						href={resolve(link.path)}
-						class="rounded-md px-2.5 py-1.5 hover:bg-accent"
+						class="rounded-md px-2 py-1.5 hover:bg-accent sm:px-2.5"
 						class:bg-accent={page.url.pathname === link.path}
 						aria-current={page.url.pathname === link.path ? 'page' : undefined}
 					>
