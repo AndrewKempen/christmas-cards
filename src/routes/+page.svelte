@@ -1,44 +1,339 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { page } from '$app/state';
+	import { untrack } from 'svelte';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import SearchIcon from '@lucide/svelte/icons/search';
+	import XIcon from '@lucide/svelte/icons/x';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
+	import {
+		filterRecipients,
+		hasAddress,
+		queryFromParams,
+		queryToParams,
+		sortOptions,
+		type ListQuery,
+		type StatusFilter
+	} from '#lib/list.js';
 	import { formatAddress, statusLabels } from '#lib/season.js';
+	import { cn } from '#lib/utils.js';
+	import type { CardStatus } from '#lib/server/db/schema.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	let query = $state<ListQuery>(untrack(() => queryFromParams(page.url.searchParams)));
+	let selecting = $state(false);
+	let selected = $state<string[]>([]);
+	let busy = $state(false);
+
+	// Keep the filters in the address bar so Back and refresh keep your place.
+	$effect(() => {
+		const params = queryToParams(query).toString();
+		if (params !== page.url.searchParams.toString()) {
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- path is resolved, only the query is added
+			void goto(resolve('/') + (params ? `?${params}` : ''), { replace: true, shallow: true });
+		}
+	});
+
+	const visible = $derived(filterRecipients(data.recipients, query));
+	const statusOrder: CardStatus[] = ['pending', 'to_mail', 'mailed', 'hand_delivered', 'skipped'];
+	const counts = $derived.by(() => {
+		const c: Record<StatusFilter, number> = {
+			all: data.recipients.length,
+			pending: 0,
+			hand_delivered: 0,
+			to_mail: 0,
+			mailed: 0,
+			skipped: 0
+		};
+		for (const r of data.recipients) c[r.status]++;
+		return c;
+	});
+	const rounds = $derived(
+		[...new Set(data.recipients.map((r) => r.printRound).filter((n) => n !== null))].sort(
+			(a, b) => a - b
+		)
+	);
+	const nextRound = $derived((rounds.at(-1) ?? 0) + 1);
+	const isFiltered = $derived(
+		query.search !== '' || query.status !== 'all' || query.round !== 'any' || query.noAddress
+	);
+
+	const statusTone: Record<CardStatus, string> = {
+		pending: 'border-border bg-background',
+		to_mail: 'border-amber-300 bg-amber-50 text-amber-900',
+		mailed: 'border-emerald-300 bg-emerald-50 text-emerald-900',
+		hand_delivered: 'border-sky-300 bg-sky-50 text-sky-900',
+		skipped: 'border-border bg-muted text-muted-foreground'
+	};
+
+	const toggle = (id: string) => {
+		selected = selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id];
+	};
+	const selectAllVisible = () => {
+		const ids = visible.map((r) => r.id);
+		selected = ids.every((id) => selected.includes(id)) ? [] : ids;
+	};
+	const stopSelecting = () => {
+		selecting = false;
+		selected = [];
+	};
+	const clearFilters = () => {
+		query = { ...query, search: '', status: 'all', round: 'any', noAddress: false };
+	};
+
+	const submitOnChange = (event: Event) => {
+		(event.currentTarget as HTMLSelectElement).form?.requestSubmit();
+	};
+
+	const enhanceCards = () => {
+		busy = true;
+		return async ({ update }: { update: (opts?: { reset?: boolean }) => Promise<void> }) => {
+			await update({ reset: false });
+			busy = false;
+			selected = [];
+		};
+	};
 </script>
 
 {#if data.recipients.length === 0}
 	<Card.Root>
 		<Card.Header>
 			<Card.Title>No recipients yet</Card.Title>
-			<Card.Description>Start by importing your spreadsheet.</Card.Description>
+			<Card.Description>Import your spreadsheet, or add people one at a time.</Card.Description>
 		</Card.Header>
-		<Card.Footer>
+		<Card.Footer class="gap-2">
 			<Button href={resolve('/import')}>Import spreadsheet</Button>
+			<Button variant="outline" href={resolve('/recipients/new')}>Add someone</Button>
 		</Card.Footer>
 	</Card.Root>
 {:else}
-	<p class="mb-3 text-sm text-muted-foreground">{data.recipients.length} recipients</p>
-	<ul class="divide-y rounded-lg border">
-		{#each data.recipients as r (r.id)}
-			<li class="flex items-start gap-3 p-3">
-				<div class="min-w-0 flex-1">
-					<p class="font-medium">{r.envelopeName}</p>
-					<p class="truncate text-sm text-muted-foreground">
-						{formatAddress(r).join(', ') || 'No address'}
-					</p>
+	<div class="space-y-3 {selected.length ? 'pb-28' : ''}">
+		<div class="flex gap-2">
+			<div class="relative flex-1">
+				<SearchIcon
+					class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+				/>
+				<Input
+					type="search"
+					placeholder="Search names and addresses"
+					class="pl-8"
+					bind:value={query.search}
+					aria-label="Search"
+				/>
+			</div>
+			<Button href={resolve('/recipients/new')} aria-label="Add someone">
+				<PlusIcon /> <span class="hidden sm:inline">Add</span>
+			</Button>
+		</div>
+
+		<div class="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1" role="group" aria-label="Status">
+			{#each ['all', ...statusOrder] as const as s (s)}
+				<button
+					type="button"
+					class={cn(
+						'shrink-0 rounded-full border px-3 py-1 text-sm whitespace-nowrap',
+						query.status === s
+							? 'border-primary bg-primary text-primary-foreground'
+							: 'bg-background hover:bg-accent'
+					)}
+					aria-pressed={query.status === s}
+					onclick={() => (query.status = s)}
+				>
+					{s === 'all' ? 'Everyone' : statusLabels[s]}
+					<span class="opacity-70">{counts[s]}</span>
+				</button>
+			{/each}
+		</div>
+
+		<div class="flex flex-wrap items-center gap-2 text-sm">
+			<NativeSelect bind:value={query.round} aria-label="Print round">
+				<NativeSelectOption value="any">Any round</NativeSelectOption>
+				<NativeSelectOption value="none">No round</NativeSelectOption>
+				{#each rounds as n (n)}
+					<NativeSelectOption value={String(n)}>Round {n}</NativeSelectOption>
+				{/each}
+			</NativeSelect>
+			<NativeSelect bind:value={query.sort} aria-label="Sort by">
+				{#each Object.entries(sortOptions) as [key, label] (key)}
+					<NativeSelectOption value={key}>Sort: {label}</NativeSelectOption>
+				{/each}
+			</NativeSelect>
+			<label class="flex items-center gap-1.5">
+				<Checkbox bind:checked={query.noAddress} />
+				No address
+			</label>
+			<div class="ml-auto flex items-center gap-1">
+				{#if isFiltered}
+					<Button variant="ghost" size="sm" onclick={clearFilters}>Clear</Button>
+				{/if}
+				<Button
+					variant={selecting ? 'secondary' : 'ghost'}
+					size="sm"
+					onclick={() => (selecting ? stopSelecting() : (selecting = true))}
+				>
+					{selecting ? 'Done' : 'Select'}
+				</Button>
+			</div>
+		</div>
+
+		<div class="flex items-center gap-2 text-sm text-muted-foreground">
+			{#if selecting}
+				<Checkbox
+					checked={visible.length > 0 && visible.every((r) => selected.includes(r.id))}
+					indeterminate={selected.length > 0 && !visible.every((r) => selected.includes(r.id))}
+					onCheckedChange={selectAllVisible}
+					aria-label="Select all shown"
+				/>
+			{/if}
+			<span>
+				{visible.length === data.recipients.length
+					? `${visible.length} people`
+					: `${visible.length} of ${data.recipients.length} people`}
+			</span>
+		</div>
+
+		{#if visible.length === 0}
+			<p class="rounded-lg border p-6 text-center text-sm text-muted-foreground">
+				Nobody matches. <button class="underline" onclick={clearFilters}>Clear filters</button>
+			</p>
+		{:else}
+			<ul class="divide-y rounded-lg border">
+				{#each visible as r (r.id)}
+					{@const address = formatAddress(r)}
+					<li
+						class={cn(
+							'flex items-center gap-3 px-3 py-2.5',
+							selected.includes(r.id) && 'bg-accent'
+						)}
+					>
+						{#if selecting}
+							<Checkbox
+								checked={selected.includes(r.id)}
+								onCheckedChange={() => toggle(r.id)}
+								aria-label="Select {r.envelopeName}"
+							/>
+						{/if}
+						<!-- eslint-disable svelte/no-navigation-without-resolve -->
+						<a
+							href={selecting ? undefined : resolve('/recipients/[id]', { id: r.id })}
+							class="min-w-0 flex-1"
+							role={selecting ? 'button' : undefined}
+							tabindex={selecting ? 0 : undefined}
+							onclick={(e) => {
+								if (selecting) {
+									e.preventDefault();
+									toggle(r.id);
+								}
+							}}
+							onkeydown={(e) => {
+								if (selecting && (e.key === 'Enter' || e.key === ' ')) {
+									e.preventDefault();
+									toggle(r.id);
+								}
+							}}
+						>
+							<!-- eslint-enable svelte/no-navigation-without-resolve -->
+							<p class="truncate font-medium">{r.envelopeName}</p>
+							<p
+								class={cn(
+									'truncate text-sm',
+									hasAddress(r) ? 'text-muted-foreground' : 'text-amber-700'
+								)}
+							>
+								{address.join(', ') || 'No address'}
+							</p>
+						</a>
+						<div class="flex shrink-0 flex-col items-end gap-1">
+							<form method="POST" action="?/cards" use:enhance={enhanceCards}>
+								<input type="hidden" name="id" value={r.id} />
+								<input type="hidden" name="action" value="status" />
+								<select
+									name="value"
+									value={r.status}
+									onchange={submitOnChange}
+									aria-label="Status for {r.envelopeName}"
+									class={cn(
+										'h-7 appearance-none rounded-full border px-2.5 text-center text-xs font-medium',
+										statusTone[r.status]
+									)}
+								>
+									{#each statusOrder as s (s)}
+										<option value={s}>{statusLabels[s]}</option>
+									{/each}
+								</select>
+							</form>
+							{#if r.printRound}
+								<span class="text-xs text-muted-foreground">Round {r.printRound}</span>
+							{/if}
+						</div>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</div>
+
+	{#if selected.length}
+		<div
+			class="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] shadow-lg backdrop-blur"
+		>
+			<div class="mx-auto flex max-w-5xl flex-wrap items-center gap-2 px-4 py-3">
+				<span class="text-sm font-medium">{selected.length} selected</span>
+				<Button
+					variant="ghost"
+					size="icon"
+					onclick={() => (selected = [])}
+					aria-label="Clear selection"
+				>
+					<XIcon />
+				</Button>
+				<div class="ml-auto flex flex-wrap gap-2">
+					<form method="POST" action="?/cards" use:enhance={enhanceCards}>
+						{#each selected as id (id)}<input type="hidden" name="id" value={id} />{/each}
+						<input type="hidden" name="action" value="round" />
+						<NativeSelect
+							name="value"
+							value=""
+							onchange={submitOnChange}
+							disabled={busy}
+							aria-label="Add to print round"
+							class="h-9"
+						>
+							<NativeSelectOption value="" disabled>Add to round…</NativeSelectOption>
+							{#each rounds as n (n)}
+								<NativeSelectOption value={String(n)}>Round {n}</NativeSelectOption>
+							{/each}
+							<NativeSelectOption value={String(nextRound)}>
+								New round {nextRound}
+							</NativeSelectOption>
+						</NativeSelect>
+					</form>
+					<form method="POST" action="?/cards" use:enhance={enhanceCards}>
+						{#each selected as id (id)}<input type="hidden" name="id" value={id} />{/each}
+						<input type="hidden" name="action" value="status" />
+						<NativeSelect
+							name="value"
+							value=""
+							onchange={submitOnChange}
+							disabled={busy}
+							aria-label="Mark as"
+							class="h-9"
+						>
+							<NativeSelectOption value="" disabled>Mark as…</NativeSelectOption>
+							{#each statusOrder as s (s)}
+								<NativeSelectOption value={s}>{statusLabels[s]}</NativeSelectOption>
+							{/each}
+						</NativeSelect>
+					</form>
 				</div>
-				<div class="flex shrink-0 flex-col items-end gap-1">
-					<Badge variant={r.status === 'pending' ? 'outline' : 'secondary'}>
-						{statusLabels[r.status]}
-					</Badge>
-					{#if r.printRound}
-						<span class="text-xs text-muted-foreground">Round {r.printRound}</span>
-					{/if}
-				</div>
-			</li>
-		{/each}
-	</ul>
+			</div>
+		</div>
+	{/if}
 {/if}

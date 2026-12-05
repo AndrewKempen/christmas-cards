@@ -15,6 +15,9 @@ export default defineConfig({
 			adapter: adapter()
 		})
 	],
+	// Keep a single copy of SvelteKit on the server in dev. If Vite pre-bundles it, `redirect()`
+	// and `fail()` from route files aren't recognised by SvelteKit's own runtime and become 500s.
+	ssr: { optimizeDeps: { exclude: ['@sveltejs/kit'] } },
 	test: {
 		expect: { requireAssertions: true },
 		projects: [

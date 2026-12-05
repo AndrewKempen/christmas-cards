@@ -1,0 +1,101 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
+	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+	import RecipientForm from '#lib/components/recipients/RecipientForm.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
+	import { Separator } from '#lib/components/ui/separator/index.js';
+	import { statusLabels } from '#lib/season.js';
+	import type { PageProps } from './$types';
+
+	let { data, form }: PageProps = $props();
+
+	const submitOnChange = (event: Event) =>
+		(event.currentTarget as HTMLSelectElement).form?.requestSubmit();
+	const keepValues =
+		() =>
+		async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) =>
+			update({ reset: false });
+</script>
+
+<div class="mb-4 flex items-center gap-2">
+	<Button variant="ghost" size="icon" href={resolve('/')} aria-label="Back to list">
+		<ArrowLeftIcon />
+	</Button>
+	<h1 class="truncate text-xl font-semibold">{data.person.envelopeName}</h1>
+	{#if data.person.archived}
+		<span class="text-sm text-muted-foreground">(archived)</span>
+	{/if}
+</div>
+
+<section class="mb-6 rounded-lg border p-4">
+	<h2 class="mb-3 text-sm font-medium">Christmas {data.season}</h2>
+	<div class="flex flex-wrap items-end gap-3">
+		<form method="POST" action="?/cards" class="space-y-1.5" use:enhance={keepValues}>
+			<input type="hidden" name="action" value="status" />
+			<Label for="status">Card</Label>
+			<NativeSelect id="status" name="value" value={data.status} onchange={submitOnChange}>
+				{#each Object.entries(statusLabels) as [value, label] (value)}
+					<NativeSelectOption {value}>{label}</NativeSelectOption>
+				{/each}
+			</NativeSelect>
+		</form>
+		<form method="POST" action="?/cards" class="space-y-1.5" use:enhance={keepValues}>
+			<input type="hidden" name="action" value="round" />
+			<Label for="round">Print round</Label>
+			<NativeSelect
+				id="round"
+				name="value"
+				value={data.printRound ? String(data.printRound) : ''}
+				onchange={(e: Event) => {
+					const select = e.currentTarget as HTMLSelectElement;
+					const action = select.form?.querySelector<HTMLInputElement>('input[name=action]');
+					if (action) action.value = select.value ? 'round' : 'clearRound';
+					select.form?.requestSubmit();
+				}}
+			>
+				<NativeSelectOption value="">None</NativeSelectOption>
+				{#each Array.from({ length: Math.max(5, (data.printRound ?? 0) + 1) }, (_, i) => i + 1) as n (n)}
+					<NativeSelectOption value={String(n)}>Round {n}</NativeSelectOption>
+				{/each}
+			</NativeSelect>
+		</form>
+	</div>
+	<p class="mt-2 text-xs text-muted-foreground">
+		Putting someone in a print round marks them "To mail". Changes save straight away.
+	</p>
+	{#if data.history.length}
+		<p class="mt-3 text-sm text-muted-foreground">
+			Past years:
+			{data.history
+				.map(
+					(h) =>
+						`${h.year} ${statusLabels[h.status].toLowerCase()}${h.printRound ? ` (round ${h.printRound})` : ''}`
+				)
+				.join(', ')}
+		</p>
+	{/if}
+</section>
+
+<RecipientForm
+	values={form && 'values' in form && form.values ? form.values : data.person}
+	errors={form && 'errors' in form ? form.errors : []}
+	submitLabel="Save changes"
+	cancelHref={resolve('/')}
+/>
+
+<Separator class="my-6" />
+
+<form method="POST" action="?/archive" use:enhance class="space-y-2 pb-6">
+	<input type="hidden" name="archived" value={data.person.archived ? '0' : '1'} />
+	<p class="text-sm text-muted-foreground">
+		{data.person.archived
+			? 'This person is hidden from the list.'
+			: 'Archiving hides this person from the list but keeps their history.'}
+	</p>
+	<Button type="submit" variant="outline">
+		{data.person.archived ? 'Restore to list' : 'Archive'}
+	</Button>
+</form>
