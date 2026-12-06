@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
-	import { goto } from '$app/navigation';
+	import { deserialize, enhance } from '$app/forms';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { tick, untrack } from 'svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SearchIcon from '@lucide/svelte/icons/search';
+	import TagIcon from '@lucide/svelte/icons/tag';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -23,7 +24,7 @@
 		type StatusFilter
 	} from '#lib/list.js';
 	import { formatAddress, statusLabels } from '#lib/season.js';
-	import { splitTags, tagCounts } from '#lib/tags.js';
+	import { mergeTags, removeTags, sameTag, splitTags, tagCounts } from '#lib/tags.js';
 	import { cn } from '#lib/utils.js';
 	import type { CardStatus } from '#lib/server/db/schema.js';
 	import type { PageProps } from './$types';
@@ -44,7 +45,14 @@
 		}
 	});
 
-	const visible = $derived(filterRecipients(data.recipients, query));
+	// Whose tags are open for editing in the list, and tag changes still being saved.
+	let tagging = $state<string | null>(null);
+	let pendingTags = $state<Record<string, string[]>>({});
+	let rowNewTag = $state('');
+	let tagError = $state('');
+	const tagsOf = (r: { id: string; tags: string[] }) => pendingTags[r.id] ?? r.tags;
+
+	const visible = $derived(filterRecipients(data.recipients, query, tagging));
 	const statusOrder: CardStatus[] = ['pending', 'to_mail', 'mailed', 'hand_delivered', 'skipped'];
 	const counts = $derived.by(() => {
 		const c: Record<StatusFilter, number> = {
@@ -121,6 +129,45 @@
 		else if (choice.startsWith('add:')) void submitTag('addTag', choice.slice(4));
 		else if (choice.startsWith('remove:')) void submitTag('removeTag', choice.slice(7));
 	};
+	const openTags = (id: string) => {
+		tagging = tagging === id ? null : id;
+		rowNewTag = '';
+		tagError = '';
+	};
+
+	/** Adds or removes one tag for one person straight from the list, showing it right away. */
+	const setPersonTag = async (r: { id: string; tags: string[] }, tag: string, add: boolean) => {
+		const before = tagsOf(r);
+		pendingTags[r.id] = add ? mergeTags(before, [tag]) : removeTags(before, [tag]);
+		tagError = '';
+		const body = new FormData();
+		body.set('id', r.id);
+		body.set('action', add ? 'addTag' : 'removeTag');
+		body.set('value', tag);
+		try {
+			const res = await fetch('?/tags', {
+				method: 'POST',
+				body,
+				headers: { 'x-sveltekit-action': 'true' }
+			});
+			const result = deserialize(await res.text());
+			if (result.type !== 'success') throw new Error();
+			await invalidateAll();
+		} catch {
+			tagError = 'Couldn’t save that tag. Please try again.';
+		}
+		delete pendingTags[r.id];
+	};
+
+	const addRowTag = (r: { id: string; tags: string[] }) => {
+		const [typed] = splitTags(rowNewTag);
+		if (!typed) return;
+		// Reuse the existing spelling when someone types "family" and "Family" exists.
+		const tag = tags.find((t) => sameTag(t.tag, typed))?.tag ?? typed;
+		rowNewTag = '';
+		void setPersonTag(r, tag, true);
+	};
+
 	const addNewTag = () => {
 		const [tag] = splitTags(newTag);
 		if (!tag) return;
@@ -207,6 +254,29 @@
 			{/each}
 		</div>
 
+		{#if tags.length}
+			<div class="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1" role="group" aria-label="Tags">
+				{#each [{ tag: '', count: data.recipients.length }, ...tags, ...(untagged ? [{ tag: NO_TAG, count: untagged }] : [])] as t (t.tag)}
+					{@const on = t.tag === '' ? query.tag === '' : sameTag(query.tag, t.tag)}
+					<button
+						type="button"
+						class={cn(
+							'flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-sm whitespace-nowrap',
+							on
+								? 'border-primary bg-primary text-primary-foreground'
+								: 'bg-background hover:bg-accent'
+						)}
+						aria-pressed={on}
+						onclick={() => (query.tag = on && t.tag !== '' ? '' : t.tag)}
+					>
+						{#if t.tag !== '' && t.tag !== NO_TAG}<TagIcon class="size-3 opacity-60" />{/if}
+						{t.tag === '' ? 'All tags' : t.tag === NO_TAG ? 'No tag' : t.tag}
+						<span class="opacity-70">{t.count}</span>
+					</button>
+				{/each}
+			</div>
+		{/if}
+
 		<div class="flex flex-wrap items-center gap-2 text-sm">
 			<NativeSelect bind:value={query.round} aria-label="Print round">
 				<NativeSelectOption value="any">Any round</NativeSelectOption>
@@ -215,17 +285,6 @@
 					<NativeSelectOption value={String(n)}>Round {n}</NativeSelectOption>
 				{/each}
 			</NativeSelect>
-			{#if tags.length}
-				<NativeSelect bind:value={query.tag} aria-label="Tag">
-					<NativeSelectOption value="">Any tag</NativeSelectOption>
-					{#each tags as t (t.tag)}
-						<NativeSelectOption value={t.tag}>{t.tag} ({t.count})</NativeSelectOption>
-					{/each}
-					{#if untagged}
-						<NativeSelectOption value={NO_TAG}>No tag ({untagged})</NativeSelectOption>
-					{/if}
-				</NativeSelect>
-			{/if}
 			<NativeSelect bind:value={query.sort} aria-label="Sort by">
 				{#each Object.entries(sortOptions) as [key, label] (key)}
 					<NativeSelectOption value={key}>Sort: {label}</NativeSelectOption>
@@ -242,7 +301,11 @@
 				<Button
 					variant={selecting ? 'secondary' : 'ghost'}
 					size="sm"
-					onclick={() => (selecting ? stopSelecting() : (selecting = true))}
+					onclick={() => {
+						tagging = null;
+						if (selecting) stopSelecting();
+						else selecting = true;
+					}}
 				>
 					{selecting ? 'Done' : 'Select'}
 				</Button>
@@ -273,83 +336,152 @@
 			<ul class="divide-y rounded-lg border">
 				{#each visible as r (r.id)}
 					{@const address = formatAddress(r)}
-					<li
-						class={cn(
-							'flex items-center gap-3 px-3 py-2.5',
-							selected.includes(r.id) && 'bg-accent'
-						)}
-					>
-						{#if selecting}
-							<Checkbox
-								checked={selected.includes(r.id)}
-								onCheckedChange={() => toggle(r.id)}
-								aria-label="Select {r.envelopeName}"
-							/>
-						{/if}
-						<!-- eslint-disable svelte/no-navigation-without-resolve -->
-						<a
-							href={selecting ? undefined : resolve('/recipients/[id]', { id: r.id })}
-							class="min-w-0 flex-1"
-							role={selecting ? 'button' : undefined}
-							tabindex={selecting ? 0 : undefined}
-							onclick={(e) => {
-								if (selecting) {
-									e.preventDefault();
-									toggle(r.id);
-								}
-							}}
-							onkeydown={(e) => {
-								if (selecting && (e.key === 'Enter' || e.key === ' ')) {
-									e.preventDefault();
-									toggle(r.id);
-								}
-							}}
-						>
-							<!-- eslint-enable svelte/no-navigation-without-resolve -->
-							<p class="truncate font-medium">{r.envelopeName}</p>
-							<p
-								class={cn(
-									'truncate text-sm',
-									hasAddress(r) ? 'text-muted-foreground' : 'text-amber-700'
-								)}
-							>
-								{address.join(', ') || 'No address'}
-							</p>
-							{#if r.tags.length}
-								<p class="mt-1 flex flex-wrap gap-1">
-									{#each r.tags as t (t)}
-										<span
-											class="rounded-full border bg-background px-2 py-0.5 text-xs leading-tight text-muted-foreground"
-										>
-											{t}
-										</span>
-									{/each}
-								</p>
+					{@const personTags = tagsOf(r)}
+					<li class={cn('px-3 py-2.5', selected.includes(r.id) && 'bg-accent')}>
+						<div class="flex items-center gap-3">
+							{#if selecting}
+								<Checkbox
+									checked={selected.includes(r.id)}
+									onCheckedChange={() => toggle(r.id)}
+									aria-label="Select {r.envelopeName}"
+								/>
 							{/if}
-						</a>
-						<div class="flex shrink-0 flex-col items-end gap-1">
-							<form method="POST" action="?/cards" use:enhance={enhanceCards}>
-								<input type="hidden" name="id" value={r.id} />
-								<input type="hidden" name="action" value="status" />
-								<select
-									name="value"
-									value={r.status}
-									onchange={submitOnChange}
-									aria-label="Status for {r.envelopeName}"
+							<!-- eslint-disable svelte/no-navigation-without-resolve -->
+							<a
+								href={selecting ? undefined : resolve('/recipients/[id]', { id: r.id })}
+								class="min-w-0 flex-1"
+								role={selecting ? 'button' : undefined}
+								tabindex={selecting ? 0 : undefined}
+								onclick={(e) => {
+									if (selecting) {
+										e.preventDefault();
+										toggle(r.id);
+									}
+								}}
+								onkeydown={(e) => {
+									if (selecting && (e.key === 'Enter' || e.key === ' ')) {
+										e.preventDefault();
+										toggle(r.id);
+									}
+								}}
+							>
+								<!-- eslint-enable svelte/no-navigation-without-resolve -->
+								<p class="truncate font-medium">{r.envelopeName}</p>
+								<p
 									class={cn(
-										'h-7 appearance-none rounded-full border px-2.5 text-center text-xs font-medium',
-										statusTone[r.status]
+										'truncate text-sm',
+										hasAddress(r) ? 'text-muted-foreground' : 'text-amber-700'
 									)}
 								>
-									{#each statusOrder as s (s)}
-										<option value={s}>{statusLabels[s]}</option>
-									{/each}
-								</select>
-							</form>
-							{#if r.printRound}
-								<span class="text-xs text-muted-foreground">Round {r.printRound}</span>
-							{/if}
+									{address.join(', ') || 'No address'}
+								</p>
+							</a>
+							<div class="flex shrink-0 flex-col items-end gap-1">
+								<form method="POST" action="?/cards" use:enhance={enhanceCards}>
+									<input type="hidden" name="id" value={r.id} />
+									<input type="hidden" name="action" value="status" />
+									<select
+										name="value"
+										value={r.status}
+										onchange={submitOnChange}
+										aria-label="Status for {r.envelopeName}"
+										class={cn(
+											'h-7 appearance-none rounded-full border px-2.5 text-center text-xs font-medium',
+											statusTone[r.status]
+										)}
+									>
+										{#each statusOrder as s (s)}
+											<option value={s}>{statusLabels[s]}</option>
+										{/each}
+									</select>
+								</form>
+								{#if r.printRound}
+									<span class="text-xs text-muted-foreground">Round {r.printRound}</span>
+								{/if}
+							</div>
 						</div>
+						{#if !selecting || personTags.length}
+							<div class="mt-1.5 flex flex-wrap items-center gap-1">
+								{#each personTags as t (t)}
+									<button
+										type="button"
+										class="rounded-full border bg-background px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent"
+										disabled={selecting}
+										onclick={() => openTags(r.id)}
+									>
+										{t}
+									</button>
+								{/each}
+								{#if !selecting}
+									<button
+										type="button"
+										class={cn(
+											'flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent',
+											tagging === r.id && 'border-solid border-primary text-foreground'
+										)}
+										aria-expanded={tagging === r.id}
+										aria-label="Edit tags for {r.envelopeName}"
+										onclick={() => openTags(r.id)}
+									>
+										<TagIcon class="size-3" />
+										{tagging === r.id ? 'Done' : personTags.length ? 'Edit' : 'Add tag'}
+									</button>
+								{/if}
+							</div>
+							{#if tagging === r.id && !selecting}
+								<div class="mt-2 space-y-2 rounded-md border bg-muted/40 p-2">
+									{#if tags.length || personTags.length}
+										<div
+											class="flex flex-wrap gap-1.5"
+											role="group"
+											aria-label="Tags for {r.envelopeName}"
+										>
+											{#each mergeTags( tags.map((t) => t.tag), personTags ) as t (t)}
+												{@const has = personTags.some((p) => sameTag(p, t))}
+												<button
+													type="button"
+													class={cn(
+														'rounded-full border px-3 py-1 text-sm',
+														has
+															? 'border-primary bg-primary text-primary-foreground'
+															: 'bg-background hover:bg-accent'
+													)}
+													aria-pressed={has}
+													onclick={() => setPersonTag(r, t, !has)}
+												>
+													{t}
+												</button>
+											{/each}
+										</div>
+									{/if}
+									<div class="flex gap-2">
+										<Input
+											bind:value={rowNewTag}
+											placeholder="New tag"
+											aria-label="New tag for {r.envelopeName}"
+											autocomplete="off"
+											class="h-8 max-w-48 bg-background"
+											onkeydown={(e: KeyboardEvent) => {
+												if (e.key === 'Enter') {
+													e.preventDefault();
+													addRowTag(r);
+												} else if (e.key === 'Escape') tagging = null;
+											}}
+										/>
+										<Button
+											size="sm"
+											variant="outline"
+											class="h-8"
+											disabled={!rowNewTag.trim()}
+											onclick={() => addRowTag(r)}
+										>
+											Add
+										</Button>
+									</div>
+									{#if tagError}<p class="text-sm text-destructive">{tagError}</p>{/if}
+								</div>
+							{/if}
+						{/if}
 					</li>
 				{/each}
 			</ul>
