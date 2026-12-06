@@ -1,0 +1,1 @@
+ALTER TABLE `recipient` ADD `tags` text DEFAULT '[]' NOT NULL;

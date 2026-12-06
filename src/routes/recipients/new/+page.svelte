@@ -9,7 +9,7 @@
 	import { statusLabels } from '#lib/season.js';
 	import type { PageProps } from './$types';
 
-	let { form }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 
 	// The form's inputs aren't bound to state, so read and fill them directly.
 	const field = (f: string) => document.getElementById(f) as HTMLInputElement | null;
@@ -31,6 +31,7 @@
 <RecipientForm
 	values={form?.values ?? emptyRecipient()}
 	errors={form?.errors}
+	allTags={data.allTags}
 	submitLabel="Add"
 	cancelHref={resolve('/')}
 >

@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -13,6 +13,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
 	import {
+		NO_TAG,
 		filterRecipients,
 		hasAddress,
 		queryFromParams,
@@ -22,6 +23,7 @@
 		type StatusFilter
 	} from '#lib/list.js';
 	import { formatAddress, statusLabels } from '#lib/season.js';
+	import { splitTags, tagCounts } from '#lib/tags.js';
 	import { cn } from '#lib/utils.js';
 	import type { CardStatus } from '#lib/server/db/schema.js';
 	import type { PageProps } from './$types';
@@ -62,9 +64,18 @@
 		)
 	);
 	const nextRound = $derived((rounds.at(-1) ?? 0) + 1);
+	const tags = $derived(tagCounts(data.recipients.map((r) => r.tags)));
+	const untagged = $derived(data.recipients.filter((r) => r.tags.length === 0).length);
+	const selectedTags = $derived(
+		tagCounts(data.recipients.filter((r) => selected.includes(r.id)).map((r) => r.tags))
+	);
 	const missingAddress = $derived(data.recipients.filter((r) => !hasAddress(r)).length);
 	const isFiltered = $derived(
-		query.search !== '' || query.status !== 'all' || query.round !== 'any' || query.noAddress
+		query.search !== '' ||
+			query.status !== 'all' ||
+			query.round !== 'any' ||
+			query.tag !== '' ||
+			query.noAddress
 	);
 
 	const statusTone: Record<CardStatus, string> = {
@@ -87,7 +98,35 @@
 		selected = [];
 	};
 	const clearFilters = () => {
-		query = { ...query, search: '', status: 'all', round: 'any', noAddress: false };
+		query = { ...query, search: '', status: 'all', round: 'any', tag: '', noAddress: false };
+	};
+
+	// The bulk bar's tag menu: "add:Family", "remove:Family" or "new" (asks for a name).
+	let tagAction = $state('');
+	let tagValue = $state('');
+	let newTag = $state('');
+	let addingTag = $state(false);
+	let tagForm = $state<HTMLFormElement>();
+	const submitTag = async (action: 'addTag' | 'removeTag', tag: string) => {
+		tagAction = action;
+		tagValue = tag;
+		await tick(); // let the hidden inputs pick up the new values
+		tagForm?.requestSubmit();
+	};
+	const onTagMenu = (event: Event) => {
+		const select = event.currentTarget as HTMLSelectElement;
+		const choice = select.value;
+		select.value = '';
+		if (choice === 'new') addingTag = true;
+		else if (choice.startsWith('add:')) void submitTag('addTag', choice.slice(4));
+		else if (choice.startsWith('remove:')) void submitTag('removeTag', choice.slice(7));
+	};
+	const addNewTag = () => {
+		const [tag] = splitTags(newTag);
+		if (!tag) return;
+		void submitTag('addTag', tag);
+		newTag = '';
+		addingTag = false;
 	};
 
 	const submitOnChange = (event: Event) => {
@@ -176,6 +215,17 @@
 					<NativeSelectOption value={String(n)}>Round {n}</NativeSelectOption>
 				{/each}
 			</NativeSelect>
+			{#if tags.length}
+				<NativeSelect bind:value={query.tag} aria-label="Tag">
+					<NativeSelectOption value="">Any tag</NativeSelectOption>
+					{#each tags as t (t.tag)}
+						<NativeSelectOption value={t.tag}>{t.tag} ({t.count})</NativeSelectOption>
+					{/each}
+					{#if untagged}
+						<NativeSelectOption value={NO_TAG}>No tag ({untagged})</NativeSelectOption>
+					{/if}
+				</NativeSelect>
+			{/if}
 			<NativeSelect bind:value={query.sort} aria-label="Sort by">
 				{#each Object.entries(sortOptions) as [key, label] (key)}
 					<NativeSelectOption value={key}>Sort: {label}</NativeSelectOption>
@@ -265,6 +315,17 @@
 							>
 								{address.join(', ') || 'No address'}
 							</p>
+							{#if r.tags.length}
+								<p class="mt-1 flex flex-wrap gap-1">
+									{#each r.tags as t (t)}
+										<span
+											class="rounded-full border bg-background px-2 py-0.5 text-xs leading-tight text-muted-foreground"
+										>
+											{t}
+										</span>
+									{/each}
+								</p>
+							{/if}
 						</a>
 						<div class="flex shrink-0 flex-col items-end gap-1">
 							<form method="POST" action="?/cards" use:enhance={enhanceCards}>
@@ -310,6 +371,69 @@
 					<XIcon />
 				</Button>
 				<div class="ml-auto flex flex-wrap gap-2">
+					<form
+						method="POST"
+						action="?/tags"
+						use:enhance={enhanceCards}
+						bind:this={tagForm}
+						class="flex gap-2"
+					>
+						{#each selected as id (id)}<input type="hidden" name="id" value={id} />{/each}
+						<input type="hidden" name="action" value={tagAction} />
+						<input type="hidden" name="value" value={tagValue} />
+						{#if addingTag}
+							<Input
+								bind:value={newTag}
+								placeholder="New tag"
+								aria-label="New tag"
+								class="h-9 w-32"
+								autofocus
+								onkeydown={(e: KeyboardEvent) => {
+									if (e.key === 'Enter') {
+										e.preventDefault();
+										addNewTag();
+									} else if (e.key === 'Escape') addingTag = false;
+								}}
+							/>
+							<Button size="sm" class="h-9" onclick={addNewTag} disabled={busy || !newTag.trim()}>
+								Add
+							</Button>
+							<Button
+								variant="ghost"
+								size="icon"
+								class="size-9"
+								onclick={() => (addingTag = false)}
+								aria-label="Cancel new tag"
+							>
+								<XIcon />
+							</Button>
+						{:else}
+							<NativeSelect
+								value=""
+								onchange={onTagMenu}
+								disabled={busy}
+								aria-label="Tags"
+								class="h-9"
+							>
+								<NativeSelectOption value="" disabled>Tag…</NativeSelectOption>
+								<optgroup label="Add tag">
+									{#each tags as t (t.tag)}
+										<NativeSelectOption value="add:{t.tag}">{t.tag}</NativeSelectOption>
+									{/each}
+									<NativeSelectOption value="new">New tag…</NativeSelectOption>
+								</optgroup>
+								{#if selectedTags.length}
+									<optgroup label="Remove tag">
+										{#each selectedTags as t (t.tag)}
+											<NativeSelectOption value="remove:{t.tag}">
+												Remove {t.tag} ({t.count})
+											</NativeSelectOption>
+										{/each}
+									</optgroup>
+								{/if}
+							</NativeSelect>
+						{/if}
+					</form>
 					<form method="POST" action="?/cards" use:enhance={enhanceCards}>
 						{#each selected as id (id)}<input type="hidden" name="id" value={id} />{/each}
 						<input type="hidden" name="action" value="round" />

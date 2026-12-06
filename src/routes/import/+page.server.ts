@@ -8,6 +8,7 @@ import {
 	normaliseZip,
 	type ImportedRecipient
 } from '#lib/import/spreadsheet.js';
+import { mergeTags, normaliseTags, parseTags, serialiseTags } from '#lib/tags.js';
 import type { Actions, PageServerLoad } from './$types';
 
 const FIELDS = [
@@ -33,7 +34,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	return { existingKeys: existing.map(matchKey) };
 };
 
-type IncomingRow = { recipient: ImportedRecipient; printRound: number | null };
+type IncomingRow = { recipient: ImportedRecipient; printRound: number | null; tags: string[] };
 
 const clean = (value: unknown): IncomingRow | null => {
 	if (!value || typeof value !== 'object') return null;
@@ -45,7 +46,8 @@ const clean = (value: unknown): IncomingRow | null => {
 	const round = v.printRound;
 	return {
 		recipient: out,
-		printRound: typeof round === 'number' && Number.isInteger(round) && round > 0 ? round : null
+		printRound: typeof round === 'number' && Number.isInteger(round) && round > 0 ? round : null,
+		tags: Array.isArray(v.tags) ? normaliseTags(v.tags) : []
 	};
 };
 
@@ -67,18 +69,24 @@ export const actions: Actions = {
 
 		const roundYearRaw = (form.get('roundYear') as string | null) ?? '';
 		const roundYear = /^\d{4}$/.test(roundYearRaw) ? Number(roundYearRaw) : null;
+		// Re-importing to fill in a new column shouldn't add people who were renamed in the app.
+		const onlyExisting = form.get('onlyExisting') === '1';
 
 		const rows = parsed.map(clean).filter((r): r is IncomingRow => r !== null);
 		const valid = rows.filter((r) => checkRecipient(r.recipient).errors.length === 0);
 
 		const existing = await locals.db.select().from(recipient);
 		const byKey = new Map(existing.map((r) => [matchKey(r), r.id]));
+		// Tags are added to what's there, never removed, so tags set in the app survive.
+		const tagsById = new Map(existing.map((r) => [r.id, parseTags(r.tags)]));
 
 		const by = locals.userEmail;
 		const statements: BatchItem<'sqlite'>[] = [];
 		let created = 0;
 		let updated = 0;
 		let rounds = 0;
+		let tagged = 0;
+		let notFound = 0;
 
 		for (const row of valid) {
 			const key = matchKey(row.recipient);
@@ -86,8 +94,15 @@ export const actions: Actions = {
 			if (id) {
 				// Only overwrite fields the spreadsheet actually has a value for,
 				// so edits made in the app aren't wiped by blanks in an old sheet.
-				const changes: Partial<ImportedRecipient> = {};
+				const changes: Partial<ImportedRecipient> & { tags?: string } = {};
 				for (const f of FIELDS) if (row.recipient[f]) changes[f] = row.recipient[f];
+				if (row.tags.length) {
+					const before = tagsById.get(id) ?? [];
+					const after = mergeTags(before, row.tags);
+					tagsById.set(id, after);
+					changes.tags = serialiseTags(after);
+					if (after.length !== before.length) tagged++;
+				}
 				statements.push(
 					locals.db
 						.update(recipient)
@@ -95,13 +110,20 @@ export const actions: Actions = {
 						.where(eq(recipient.id, id))
 				);
 				updated++;
+			} else if (onlyExisting) {
+				notFound++;
+				continue;
 			} else {
 				id = crypto.randomUUID();
 				byKey.set(key, id);
+				tagsById.set(id, row.tags);
 				statements.push(
-					locals.db.insert(recipient).values({ id, ...row.recipient, updatedBy: by })
+					locals.db
+						.insert(recipient)
+						.values({ id, ...row.recipient, tags: serialiseTags(row.tags), updatedBy: by })
 				);
 				created++;
+				if (row.tags.length) tagged++;
 			}
 
 			if (roundYear && row.printRound) {
@@ -139,6 +161,8 @@ export const actions: Actions = {
 			updated,
 			rounds,
 			roundYear,
+			tagged,
+			notFound,
 			skipped: parsed.length - valid.length
 		};
 	}

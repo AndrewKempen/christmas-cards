@@ -112,6 +112,7 @@
 <RecipientForm
 	values={form && 'values' in form && form.values ? form.values : data.person}
 	errors={form && 'errors' in form ? form.errors : []}
+	allTags={data.allTags}
 	submitLabel="Save changes"
 	cancelHref={resolve('/')}
 />
