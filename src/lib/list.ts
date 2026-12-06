@@ -81,10 +81,16 @@ const comparators: Record<SortKey, (a: ListRecipient, b: ListRecipient) => numbe
 	recent: (a, b) => b.updatedAt - a.updatedAt
 };
 
-export const filterRecipients = (list: ListRecipient[], q: ListQuery): ListRecipient[] => {
+/** `keepId` stays in the results whatever the filters, e.g. while their tags are being edited. */
+export const filterRecipients = (
+	list: ListRecipient[],
+	q: ListQuery,
+	keepId?: string | null
+): ListRecipient[] => {
 	const terms = fold(q.search).split(/\s+/).filter(Boolean);
 	return list
 		.filter((r) => {
+			if (keepId && r.id === keepId) return true;
 			if (q.status !== 'all' && r.status !== q.status) return false;
 			if (q.round === 'none' && r.printRound !== null) return false;
 			if (q.round !== 'any' && q.round !== 'none' && r.printRound !== Number(q.round)) return false;

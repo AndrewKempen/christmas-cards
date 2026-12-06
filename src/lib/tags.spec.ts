@@ -71,6 +71,12 @@ describe('tag filter', () => {
 		expect(ids({ tag: '' })).toEqual(['a', 'b', 'c']);
 	});
 
+	it('keeps the person being edited even when they stop matching', () => {
+		expect(
+			filterRecipients(people, { ...defaultQuery, tag: NO_TAG }, 'a').map((p) => p.id)
+		).toEqual(['a', 'c']);
+	});
+
 	it('finds tags by search', () => {
 		expect(ids({ search: 'church' })).toEqual(['b']);
 	});
