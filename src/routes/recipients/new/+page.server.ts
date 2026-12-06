@@ -1,9 +1,12 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { recipient } from '#lib/server/db/schema.js';
-import { readRecipientForm } from '#lib/recipients.js';
+import { readRecipientForm, recipientRow } from '#lib/recipients.js';
+import { allTags } from '#lib/server/tags.js';
 import { updateCards, isCardStatus } from '#lib/server/cards.js';
 import { seasonFor } from '#lib/season.js';
-import type { Actions } from './$types';
+import type { Actions, PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ locals }) => ({ allTags: await allTags(locals.db) });
 
 export const actions: Actions = {
 	save: async ({ request, locals }) => {
@@ -13,7 +16,9 @@ export const actions: Actions = {
 
 		const id = crypto.randomUUID();
 		try {
-			await locals.db.insert(recipient).values({ id, ...values, updatedBy: locals.userEmail });
+			await locals.db
+				.insert(recipient)
+				.values({ id, ...recipientRow(values), updatedBy: locals.userEmail });
 		} catch (e) {
 			console.error('DBG', e instanceof Error ? e.stack : JSON.stringify(e));
 			throw e;

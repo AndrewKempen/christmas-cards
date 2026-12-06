@@ -20,6 +20,7 @@ const base: ListRecipient = {
 	country: '',
 	status: 'pending',
 	printRound: null,
+	tags: [],
 	updatedAt: 0
 };
 const people: ListRecipient[] = [
@@ -106,6 +107,7 @@ describe('query params', () => {
 			search: 'smith',
 			status: 'mailed',
 			round: '2',
+			tag: 'Joy Friend',
 			noAddress: true,
 			sort: 'recent'
 		} as const;

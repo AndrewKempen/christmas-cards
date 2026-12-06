@@ -5,6 +5,7 @@
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
@@ -27,6 +28,7 @@
 	let roundYear = $state('');
 	let showOnly = $state<'all' | 'issues'>('all');
 	let submitting = $state(false);
+	let onlyExisting = $state(false);
 
 	const existing = $derived(new Set(data.existingKeys));
 	const rows = $derived(
@@ -40,6 +42,7 @@
 		showOnly === 'issues' ? rows.filter((r) => r.errors.length || r.warnings.length) : rows
 	);
 	const hasRounds = $derived(rows.some((r) => r.printRound !== null));
+	const hasTags = $derived(rows.some((r) => r.tags.length > 0));
 	const counts = $derived({
 		new: importable.filter((r) => !r.isUpdate).length,
 		update: importable.filter((r) => r.isUpdate).length,
@@ -95,6 +98,11 @@
 					? `, skipped ${form.skipped} with problems`
 					: ''}.
 				{#if form.rounds}Recorded {form.rounds} print rounds for {form.roundYear}.{/if}
+				{#if form.tagged}Added tags to {form.tagged}
+					{form.tagged === 1 ? 'person' : 'people'}.{/if}
+				{#if form.notFound}{form.notFound}
+					{form.notFound === 1 ? "row didn't" : "rows didn't"} match anyone in the list and
+					{form.notFound === 1 ? 'was' : 'were'} left out.{/if}
 				<a class="underline" href={resolve('/')}>View recipients</a>
 			</Alert.Description>
 		</Alert.Root>
@@ -149,6 +157,9 @@
 					{#if parsed.unmappedHeaders.length}
 						Ignored columns: {parsed.unmappedHeaders.join(', ')}.
 					{/if}
+					{#if hasTags}
+						Tags from the {parsed.mapping.tags} column are added to anyone already in the list.
+					{/if}
 				</Card.Description>
 			</Card.Header>
 			<Card.Content class="space-y-4">
@@ -172,7 +183,7 @@
 						type="hidden"
 						name="rows"
 						value={JSON.stringify(
-							importable.map(({ recipient, printRound }) => ({ recipient, printRound }))
+							importable.map(({ recipient, printRound, tags }) => ({ recipient, printRound, tags }))
 						)}
 					/>
 					{#if hasRounds}
@@ -186,8 +197,22 @@
 							</NativeSelect>
 						</div>
 					{/if}
-					<Button type="submit" disabled={submitting || importable.length === 0}>
-						{submitting ? 'Importing…' : `Import ${importable.length} recipients`}
+					{#if counts.update > 0 && counts.new > 0}
+						<label class="flex h-9 items-center gap-1.5 text-sm">
+							<Checkbox bind:checked={onlyExisting} />
+							Only update people already in the list
+						</label>
+						{#if onlyExisting}<input type="hidden" name="onlyExisting" value="1" />{/if}
+					{/if}
+					<Button
+						type="submit"
+						disabled={submitting || (onlyExisting ? counts.update : importable.length) === 0}
+					>
+						{submitting
+							? 'Importing…'
+							: onlyExisting
+								? `Update ${counts.update} recipients`
+								: `Import ${importable.length} recipients`}
 					</Button>
 					<div class="ml-auto flex gap-1 text-sm">
 						<Button
@@ -222,6 +247,9 @@
 									{#if row.printRound}
 										<Badge variant="secondary" class="ml-1">Round {row.printRound}</Badge>
 									{/if}
+									{#each row.tags as t (t)}
+										<Badge variant="secondary" class="ml-1">{t}</Badge>
+									{/each}
 								</p>
 								<p class="text-sm text-muted-foreground">
 									{formatAddress(row.recipient).join(', ') || 'No address'}

@@ -1,4 +1,5 @@
 import type { CardStatus } from '#lib/server/db/schema.js';
+import { sameTag } from '#lib/tags.js';
 
 export type ListRecipient = {
 	id: string;
@@ -13,12 +14,16 @@ export type ListRecipient = {
 	country: string;
 	status: CardStatus;
 	printRound: number | null;
+	tags: string[];
 	updatedAt: number;
 };
 
 export type StatusFilter = 'all' | CardStatus;
 /** 'any', 'none' (no round yet) or a round number as a string. */
 export type RoundFilter = string;
+/** '' (any tag), NO_TAG (people with no tags) or a tag name. */
+export type TagFilter = string;
+export const NO_TAG = ':none';
 export const sortOptions = {
 	lastName: 'Last name',
 	envelopeName: 'Envelope name',
@@ -32,6 +37,7 @@ export type ListQuery = {
 	search: string;
 	status: StatusFilter;
 	round: RoundFilter;
+	tag: TagFilter;
 	noAddress: boolean;
 	sort: SortKey;
 };
@@ -40,6 +46,7 @@ export const defaultQuery: ListQuery = {
 	search: '',
 	status: 'all',
 	round: 'any',
+	tag: '',
 	noAddress: false,
 	sort: 'lastName'
 };
@@ -81,6 +88,8 @@ export const filterRecipients = (list: ListRecipient[], q: ListQuery): ListRecip
 			if (q.status !== 'all' && r.status !== q.status) return false;
 			if (q.round === 'none' && r.printRound !== null) return false;
 			if (q.round !== 'any' && q.round !== 'none' && r.printRound !== Number(q.round)) return false;
+			if (q.tag === NO_TAG && r.tags.length > 0) return false;
+			if (q.tag && q.tag !== NO_TAG && !r.tags.some((t) => sameTag(t, q.tag))) return false;
 			if (q.noAddress && hasAddress(r)) return false;
 			if (terms.length) {
 				const haystack = fold(
@@ -92,7 +101,8 @@ export const filterRecipients = (list: ListRecipient[], q: ListQuery): ListRecip
 						r.address2,
 						r.city,
 						r.state,
-						r.zip
+						r.zip,
+						...r.tags
 					].join(' ')
 				);
 				if (!terms.every((t) => haystack.includes(t))) return false;
@@ -112,6 +122,7 @@ export const queryFromParams = (params: Pick<URLSearchParams, 'get'>): ListQuery
 			? status
 			: 'all') as StatusFilter,
 		round: params.get('round') ?? 'any',
+		tag: params.get('tag') ?? '',
 		noAddress: params.get('noAddress') === '1',
 		sort: sort && sort in sortOptions ? (sort as SortKey) : 'lastName'
 	};
@@ -122,6 +133,7 @@ export const queryToParams = (q: ListQuery): URLSearchParams => {
 	if (q.search) p.set('q', q.search);
 	if (q.status !== 'all') p.set('status', q.status);
 	if (q.round !== 'any') p.set('round', q.round);
+	if (q.tag) p.set('tag', q.tag);
 	if (q.noAddress) p.set('noAddress', '1');
 	if (q.sort !== 'lastName') p.set('sort', q.sort);
 	return p;

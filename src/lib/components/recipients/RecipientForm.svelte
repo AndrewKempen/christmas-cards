@@ -5,16 +5,21 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import type { RecipientValues } from '#lib/recipients.js';
-	import type { Snippet } from 'svelte';
+	import { mergeTags, removeTags, sameTag, splitTags } from '#lib/tags.js';
+	import { cn } from '#lib/utils.js';
+	import { untrack, type Snippet } from 'svelte';
 
 	let {
 		values,
+		allTags = [],
 		errors = [],
 		submitLabel,
 		cancelHref,
 		extra
 	}: {
 		values: RecipientValues;
+		/** Tags already used on other people, offered as one-tap choices. */
+		allTags?: string[];
 		errors?: string[];
 		submitLabel: string;
 		cancelHref: string;
@@ -22,6 +27,24 @@
 	} = $props();
 
 	let saving = $state(false);
+	let tags = $state<string[]>(untrack(() => [...(values.tags ?? [])]));
+	let newTag = $state('');
+	// Known tags first, then any new ones typed on this form.
+	const choices = $derived(mergeTags(allTags, tags));
+
+	const hasTag = (tag: string) => tags.some((t) => sameTag(t, tag));
+	const toggleTag = (tag: string) =>
+		(tags = hasTag(tag) ? removeTags(tags, [tag]) : mergeTags(tags, [tag]));
+	const addTyped = () => {
+		const typed = splitTags(newTag);
+		if (!typed.length) return;
+		// Reuse the existing spelling when someone types "family" and "Family" exists.
+		tags = mergeTags(
+			tags,
+			typed.map((t) => allTags.find((a) => sameTag(a, t)) ?? t)
+		);
+		newTag = '';
+	};
 </script>
 
 <form
@@ -101,6 +124,49 @@
 				placeholder="Leave blank for USA"
 				autocomplete="off"
 			/>
+		</div>
+	</fieldset>
+
+	<fieldset class="space-y-2">
+		<legend class="mb-2 text-sm font-medium">Tags</legend>
+		{#each tags as t (t)}<input type="hidden" name="tag" value={t} />{/each}
+		{#if choices.length}
+			<div class="flex flex-wrap gap-1.5" role="group" aria-label="Tags">
+				{#each choices as t (t)}
+					<button
+						type="button"
+						class={cn(
+							'rounded-full border px-3 py-1 text-sm',
+							hasTag(t)
+								? 'border-primary bg-primary text-primary-foreground'
+								: 'bg-background hover:bg-accent'
+						)}
+						aria-pressed={hasTag(t)}
+						onclick={() => toggleTag(t)}
+					>
+						{t}
+					</button>
+				{/each}
+			</div>
+		{/if}
+		<div class="flex gap-2">
+			<Input
+				bind:value={newTag}
+				name="tag"
+				placeholder={choices.length ? 'New tag' : 'Add a tag, e.g. Family'}
+				aria-label="New tag"
+				autocomplete="off"
+				class="max-w-xs"
+				onkeydown={(e: KeyboardEvent) => {
+					if (e.key === 'Enter') {
+						e.preventDefault();
+						addTyped();
+					}
+				}}
+			/>
+			<Button type="button" variant="outline" onclick={addTyped} disabled={!newTag.trim()}>
+				Add tag
+			</Button>
 		</div>
 	</fieldset>
 

@@ -4,6 +4,8 @@
  * (which re-validates before writing).
  */
 
+import { splitTags } from '#lib/tags.js';
+
 export type ImportField =
 	| 'printRound'
 	| 'firstName'
@@ -16,7 +18,8 @@ export type ImportField =
 	| 'zip'
 	| 'country'
 	| 'email'
-	| 'phone';
+	| 'phone'
+	| 'tags';
 
 /** Header names we recognise for each field, compared after normalising (lowercase, letters and digits only). */
 const HEADER_ALIASES: Record<ImportField, string[]> = {
@@ -31,7 +34,8 @@ const HEADER_ALIASES: Record<ImportField, string[]> = {
 	zip: ['zipcode', 'zip', 'postalcode', 'postcode'],
 	country: ['country'],
 	email: ['emailaddress', 'email'],
-	phone: ['phonenumber', 'phone', 'mobile']
+	phone: ['phonenumber', 'phone', 'mobile'],
+	tags: ['relation', 'relationship', 'tags', 'tag', 'group', 'groups', 'category']
 };
 
 export type ImportedRecipient = {
@@ -53,6 +57,8 @@ export type ImportRow = {
 	sourceRow: number;
 	recipient: ImportedRecipient;
 	printRound: number | null;
+	/** From a Relation or Tags column; several can be separated with commas. */
+	tags: string[];
 	/** Problems that mean the row can't be imported as-is. */
 	errors: string[];
 	/** Things worth a look, but the row can still be imported. */
@@ -167,6 +173,7 @@ export const parseSheet = (sheet: Cell[][]): ParsedImport => {
 			sourceRow: headerIndex + offset + 2,
 			recipient,
 			printRound: round.value,
+			tags: splitTags(get(row, 'tags')),
 			errors: checked.errors,
 			warnings: [...warnings, ...checked.warnings, ...(round.error ? [round.error] : [])]
 		});

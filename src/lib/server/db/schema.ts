@@ -29,6 +29,8 @@ export const recipient = sqliteTable('recipient', {
 	email: text('email').notNull().default(''),
 	phone: text('phone').notNull().default(''),
 	notes: text('notes').notNull().default(''),
+	/** JSON array of tags such as "Family" or "Church". Read and write it with #lib/tags.js. */
+	tags: text('tags').notNull().default('[]'),
 	/** Archived recipients are hidden from the list but kept for history. */
 	archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
 	...timestamps,
