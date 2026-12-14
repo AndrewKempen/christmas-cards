@@ -1,9 +1,10 @@
 import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { Db } from './db/index.js';
-import { recipientEvent } from './db/schema.js';
+import { card, recipientEvent } from './db/schema.js';
 import {
 	COALESCE_SECONDS,
+	isReprint,
 	readDetail,
 	sameCard,
 	undoesCard,
@@ -138,3 +139,75 @@ export const mergeHistoryStatements = (
 					})
 				)
 			];
+
+/**
+ * Logs that envelopes were printed for these people. Leaves their card (status and
+ * print round) alone: a reprint doesn't move anyone. Returns how many were logged.
+ */
+export const logPrinted = async (
+	db: Db,
+	{
+		ids,
+		by,
+		single,
+		year = seasonFor()
+	}: { ids: string[]; by: string | null; single: boolean; year?: number }
+): Promise<number> => {
+	const wanted = new Set(ids);
+	if (wanted.size === 0) return 0;
+	// A season has ~100 cards and few print events, so read them all rather than
+	// binding every id (D1 limits bound parameters).
+	const [cards, printed] = await Promise.all([
+		db
+			.select({ recipientId: card.recipientId, status: card.status, round: card.printRound })
+			.from(card)
+			.where(eq(card.year, year)),
+		db
+			.select({ recipientId: recipientEvent.recipientId })
+			.from(recipientEvent)
+			.where(and(eq(recipientEvent.kind, 'printed'), eq(recipientEvent.year, year)))
+	]);
+	const cardOf = new Map(
+		cards.filter((c) => wanted.has(c.recipientId)).map((c) => [c.recipientId, c])
+	);
+	const printedBefore = new Set(printed.map((e) => e.recipientId));
+	const statements: BatchItem<'sqlite'>[] = [...wanted].map((recipientId) => {
+		const c = cardOf.get(recipientId);
+		return eventInsert(db, {
+			recipientId,
+			by,
+			year,
+			detail: {
+				kind: 'printed',
+				reprint: isReprint(printedBefore.has(recipientId), c?.status),
+				single,
+				round: c?.round ?? null
+			}
+		});
+	});
+	// D1 batches are fine at this size (a round is at most ~100 envelopes).
+	await db.batch(statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+	return statements.length;
+};
+
+/** Reads the ids posted to a print-log action. */
+export const readPrintedForm = (data: FormData) => ({
+	ids: data.getAll('id').filter((v): v is string => typeof v === 'string' && v.length > 0),
+	single: data.get('single') === '1'
+});
+
+/** Whether an envelope was already printed for this person this season. */
+export const printedThisSeason = async (db: Db, recipientId: string, year = seasonFor()) =>
+	(
+		await db
+			.select({ id: recipientEvent.id })
+			.from(recipientEvent)
+			.where(
+				and(
+					eq(recipientEvent.recipientId, recipientId),
+					eq(recipientEvent.kind, 'printed'),
+					eq(recipientEvent.year, year)
+				)
+			)
+			.limit(1)
+	).length > 0;

@@ -8,7 +8,8 @@ import { parseTags } from '#lib/tags.js';
 import { readAddressForm } from '#lib/address-photo.js';
 import { readCardChange, updateCards } from '#lib/server/cards.js';
 import { seasonFor } from '#lib/season.js';
-import { eventInsert, eventsFor } from '#lib/server/history.js';
+import { eventInsert, eventsFor, logPrinted, printedThisSeason } from '#lib/server/history.js';
+import { getPrintSettings } from '#lib/server/settings.js';
 import { diffRecipient, readDetail } from '#lib/history.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -37,7 +38,9 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		status: thisYear?.status ?? 'pending',
 		printRound: thisYear?.printRound ?? null,
 		history: history.filter((c) => c.year !== season).reverse(),
-		events
+		events,
+		settings: await getPrintSettings(locals.db),
+		printed: await printedThisSeason(locals.db, params.id, season)
 	};
 };
 
@@ -90,6 +93,11 @@ export const actions: Actions = {
 					]
 				: [])
 		]);
+		return { saved: true };
+	},
+	/** Notes a one-off print in history. Leaves the card's round and status alone. */
+	logPrinted: async ({ locals, params }) => {
+		await logPrinted(locals.db, { ids: [params.id], single: true, by: locals.userEmail });
 		return { saved: true };
 	},
 	cards: async ({ request, locals, params }) => {

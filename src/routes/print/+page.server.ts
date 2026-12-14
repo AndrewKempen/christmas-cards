@@ -1,8 +1,9 @@
 import { fail } from '@sveltejs/kit';
 import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
-import { card, recipient } from '#lib/server/db/schema.js';
+import { card, recipient, recipientEvent } from '#lib/server/db/schema.js';
 import { updateCards } from '#lib/server/cards.js';
 import { getPrintSettings } from '#lib/server/settings.js';
+import { logPrinted, readPrintedForm } from '#lib/server/history.js';
 import { seasonFor } from '#lib/season.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -30,13 +31,29 @@ export const load: PageServerLoad = async ({ locals }) => {
 			asc(recipient.envelopeName)
 		);
 
+	// Who already had an envelope printed this season, so a failed one can be spotted.
+	const printed = new Set(
+		(
+			await locals.db
+				.select({ recipientId: recipientEvent.recipientId })
+				.from(recipientEvent)
+				.where(and(eq(recipientEvent.kind, 'printed'), eq(recipientEvent.year, season)))
+		).map((e) => e.recipientId)
+	);
+
 	return {
 		settings: await getPrintSettings(locals.db),
-		people: people.map((p) => ({ ...p, printRound: p.printRound! }))
+		people: people.map((p) => ({ ...p, printRound: p.printRound!, printed: printed.has(p.id) }))
 	};
 };
 
 export const actions: Actions = {
+	/** Notes in history that envelopes were printed. Doesn't touch rounds or status. */
+	logPrinted: async ({ request, locals }) => {
+		const { ids, single } = readPrintedForm(await request.formData());
+		if (ids.length === 0) return fail(400, { message: 'Nobody to log.' });
+		return { logged: await logPrinted(locals.db, { ids, single, by: locals.userEmail }) };
+	},
 	markMailed: async ({ request, locals }) => {
 		const ids = (await request.formData())
 			.getAll('id')
