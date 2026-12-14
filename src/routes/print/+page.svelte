@@ -229,6 +229,16 @@
 							envelope to check the position and which way to feed it.
 						</li>
 						<li>
+							Smearing or scuffs: turn on <strong>Thick Paper</strong> on the printer (Settings → Printer
+							Settings), or tick "Thick Paper and Envelopes" in the driver's extended settings. It prints
+							slower but lifts the head off the envelope. Turn it off again for photos.
+						</li>
+						<li>
+							Set the paper type to <strong>Envelope</strong> and quality to Standard, not High, so less
+							ink goes down. Flatten envelopes first and take each one off the tray as it comes out instead
+							of letting them stack.
+						</li>
+						<li>
 							If it's a little off, adjust the line-up in
 							<a class="underline" href={resolve('/settings')}>envelope settings</a>.
 						</li>
