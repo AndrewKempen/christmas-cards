@@ -153,8 +153,8 @@
 					<div
 						class="absolute leading-[1.25] whitespace-pre-line"
 						style="left: {(0.375 / size.width) * 100}%; top: {(0.375 / size.height) *
-							100}%; font-family: {fonts[data.settings.addressFont]
-							.css}; font-size: calc(var(--pt) * {Math.max(7, data.settings.addressSize - 2)})"
+							100}%; font-family: {fonts[data.settings.returnFont]
+							.css}; font-size: calc(var(--pt) * {data.settings.returnSize})"
 					>
 						{data.settings.returnAddress || 'Return address'}
 					</div>

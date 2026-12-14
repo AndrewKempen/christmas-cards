@@ -13,7 +13,11 @@
 	let { data, form }: PageProps = $props();
 	let size = $state(untrack(() => data.settings.size));
 	let chosen = $state(
-		untrack(() => ({ name: data.settings.nameFont, address: data.settings.addressFont }))
+		untrack(() => ({
+			name: data.settings.nameFont,
+			address: data.settings.addressFont,
+			return: data.settings.returnFont
+		}))
 	);
 	let saving = $state(false);
 </script>
@@ -87,7 +91,7 @@
 				<input type="hidden" name="customWidth" value={data.settings.customWidth} />
 				<input type="hidden" name="customHeight" value={data.settings.customHeight} />
 			{/if}
-			{#each [{ key: 'name', label: 'Name line', max: 32 }, { key: 'address', label: 'Address', max: 18 }] as const as part (part.key)}
+			{#each [{ key: 'name', label: 'Name line', min: 8, max: 32, sample: 'The Smith Family', size: data.settings.nameSize }, { key: 'address', label: 'Address', min: 8, max: 18, sample: '123 Holly Lane, Portland, OR 97201', size: data.settings.addressSize }, { key: 'return', label: 'Return address', min: 6, max: 18, sample: 'The Kempens, 100 Holly Lane', size: data.settings.returnSize }] as const as part (part.key)}
 				<div class="grid grid-cols-[1fr_6rem] gap-3">
 					<div class="space-y-1.5">
 						<Label for="{part.key}Font">{part.label} font</Label>
@@ -108,10 +112,10 @@
 							id="{part.key}Size"
 							name="{part.key}Size"
 							type="number"
-							min="8"
+							min={part.min}
 							max={part.max}
 							step="0.5"
-							value={part.key === 'name' ? data.settings.nameSize : data.settings.addressSize}
+							value={part.size}
 						/>
 					</div>
 				</div>
@@ -120,7 +124,7 @@
 					style="font-family: {fonts[chosen[part.key]].css}"
 					aria-hidden="true"
 				>
-					{part.key === 'name' ? 'The Smith Family' : '123 Holly Lane, Portland, OR 97201'}
+					{part.sample}
 				</p>
 			{/each}
 		</Card.Content>

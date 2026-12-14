@@ -33,9 +33,12 @@ export type PrintSettings = {
 	/** Font and point size for the recipient's name line. */
 	nameFont: EnvelopeFont;
 	nameSize: number;
-	/** Font and point size for the rest of the address. The return address is a little smaller. */
+	/** Font and point size for the rest of the address. */
 	addressFont: EnvelopeFont;
 	addressSize: number;
+	/** Font and point size for the return address. */
+	returnFont: EnvelopeFont;
+	returnSize: number;
 	/** Shifts everything right/up in millimetres, to line up with how the printer feeds. */
 	nudgeX: number;
 	nudgeY: number;
@@ -50,6 +53,8 @@ export const defaultSettings: PrintSettings = {
 	nameSize: 20,
 	addressFont: 'Gothic',
 	addressSize: 12,
+	returnFont: 'Gothic',
+	returnSize: 12,
 	nudgeX: 0,
 	nudgeY: 0
 };
@@ -84,6 +89,8 @@ export const parseSettings = (raw: unknown): PrintSettings => {
 		nameSize: num(r.nameSize, 8, 32, d.nameSize),
 		addressFont: font(r.addressFont, d.addressFont),
 		addressSize: num(r.addressSize, 8, 18, d.addressSize),
+		returnFont: font(r.returnFont, d.returnFont),
+		returnSize: num(r.returnSize, 6, 18, d.returnSize),
 		nudgeX: num(r.nudgeX, -20, 20, d.nudgeX),
 		nudgeY: num(r.nudgeY, -20, 20, d.nudgeY)
 	};
