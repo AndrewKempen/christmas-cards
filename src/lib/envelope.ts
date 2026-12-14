@@ -35,7 +35,7 @@ export const canMail = (r: EnvelopeAddress) =>
 
 /** Downloads the font files the settings need (browser only). */
 export const loadFontFiles = async (settings: PrintSettings): Promise<FontFiles> => {
-	const needed = [...new Set([settings.nameFont, settings.addressFont])];
+	const needed = [...new Set([settings.nameFont, settings.addressFont, settings.returnFont])];
 	const files: FontFiles = {};
 	await Promise.all(
 		needed.map(async (f) => {
@@ -130,11 +130,14 @@ export const buildEnvelopePdf = async (
 	const doc = await PDFDocument.create();
 	doc.setTitle('Christmas card envelopes');
 	doc.registerFontkit(fontkit);
-	const nameFont = await embed(doc, settings.nameFont, fontFiles);
-	const addressFont =
-		settings.addressFont === settings.nameFont
-			? nameFont
-			: await embed(doc, settings.addressFont, fontFiles);
+	const embedded = new Map<EnvelopeFont, Promise<Font>>();
+	const load = (name: EnvelopeFont) => {
+		if (!embedded.has(name)) embedded.set(name, embed(doc, name, fontFiles));
+		return embedded.get(name)!;
+	};
+	const nameFont = await load(settings.nameFont);
+	const addressFont = await load(settings.addressFont);
+	const returnFont = await load(settings.returnFont);
 
 	const { width, height } = envelopeDimensions(settings);
 	const W = width * PT_PER_IN;
@@ -143,7 +146,7 @@ export const buildEnvelopePdf = async (
 	const dy = settings.nudgeY * PT_PER_MM;
 	const lineGap = 1.25;
 
-	const returnSize = Math.max(7, settings.addressSize - 2);
+	const returnSize = settings.returnSize;
 	const returnLines = settings.returnAddress.split('\n').filter(Boolean);
 
 	for (const r of recipients) {
@@ -152,11 +155,11 @@ export const buildEnvelopePdf = async (
 		// Return address: top-left, 3/8" in from the edges.
 		let y = H - 0.375 * PT_PER_IN - returnSize + dy;
 		for (const line of returnLines) {
-			page.drawText(safeText(addressFont, line), {
+			page.drawText(safeText(returnFont, line), {
 				x: 0.375 * PT_PER_IN + dx,
 				y,
 				size: returnSize,
-				font: addressFont.pdf
+				font: returnFont.pdf
 			});
 			y -= returnSize * lineGap;
 		}

@@ -110,4 +110,12 @@ describe('parseSettings', () => {
 		expect(s.nudgeX).toBe(0);
 		expect(s.size).toBe('a7');
 	});
+	it('gives older saved settings a 12pt Gothic return address', () => {
+		const s = parseSettings({ addressFont: 'TimesRoman', addressSize: 14 });
+		expect([s.returnFont, s.returnSize]).toEqual(['Gothic', 12]);
+		expect(parseSettings({ returnFont: 'Chancery', returnSize: '3' })).toMatchObject({
+			returnFont: 'Chancery',
+			returnSize: 6
+		});
+	});
 });
