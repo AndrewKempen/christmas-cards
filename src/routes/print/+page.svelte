@@ -9,7 +9,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
-	import { canMail, envelopeLines } from '#lib/envelope.js';
+	import { NAME_GAP, canMail, envelopeLines } from '#lib/envelope.js';
 	import { envelopeDimensions, fonts } from '#lib/settings.js';
 	import { statusLabels } from '#lib/season.js';
 	import { cn } from '#lib/utils.js';
@@ -165,7 +165,9 @@
 									i === 0 ? data.settings.nameFont : data.settings.addressFont
 								].css}; font-size: calc(var(--pt) * {i === 0
 									? data.settings.nameSize
-									: data.settings.addressSize})"
+									: data.settings.addressSize}){i === 0
+									? `; margin-bottom: calc(var(--pt) * ${data.settings.addressSize * NAME_GAP})`
+									: ''}"
 							>
 								{line}
 							</div>

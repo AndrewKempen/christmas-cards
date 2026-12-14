@@ -79,7 +79,7 @@ describe('recipientBlock', () => {
 		},
 		has: () => true
 	} as unknown as Parameters<typeof recipientBlock>[0][number]['font'];
-	it('measures the widest line and the top of the name to the last descender', () => {
+	it('measures the widest line and the top of the name to the last descender, with a gap after the name', () => {
 		const b = recipientBlock(
 			[
 				{ font, size: 20, width: 150 },
@@ -88,7 +88,7 @@ describe('recipientBlock', () => {
 			],
 			1.25
 		);
-		expect(b).toEqual({ width: 200, ascent: 16, height: 16 + 12.5 + 12.5 + 2 });
+		expect(b).toEqual({ width: 200, ascent: 16, height: 16 + 12.5 + 5 + 12.5 + 2 });
 	});
 	it('copes with no lines', () => {
 		expect(recipientBlock([], 1.25)).toEqual({ width: 0, height: 0, ascent: 0 });
