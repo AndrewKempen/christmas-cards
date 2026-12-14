@@ -3,7 +3,9 @@
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+	import MailWarningIcon from '@lucide/svelte/icons/mail-warning';
 	import AddressFromPhoto from '#lib/components/recipients/AddressFromPhoto.svelte';
+	import History from '#lib/components/recipients/History.svelte';
 	import RecipientForm from '#lib/components/recipients/RecipientForm.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -87,15 +89,18 @@
 	<p class="mt-2 text-xs text-muted-foreground">
 		Putting someone in a print round marks them "To mail". Changes save straight away.
 	</p>
-	{#if data.history.length}
-		<p class="mt-3 text-sm text-muted-foreground">
-			Past years:
-			{data.history
-				.map(
-					(h) =>
-						`${h.year} ${statusLabels[h.status].toLowerCase()}${h.printRound ? ` (round ${h.printRound})` : ''}`
-				)
-				.join(', ')}
+	{#if data.status === 'mailed'}
+		<form method="POST" action="?/cards" class="mt-3" use:enhance={keepValues}>
+			<input type="hidden" name="action" value="status" />
+			<input type="hidden" name="value" value="returned" />
+			<Button type="submit" variant="outline" size="sm">
+				<MailWarningIcon />
+				Mail came back
+			</Button>
+		</form>
+	{:else if data.status === 'returned'}
+		<p class="mt-3 text-sm text-destructive">
+			This year's card came back. Fix the address below, then put them in a new print round.
 		</p>
 	{/if}
 </section>
@@ -115,6 +120,19 @@
 	allTags={data.allTags}
 	submitLabel="Save changes"
 	cancelHref={resolve('/')}
+/>
+
+<Separator class="my-6" />
+
+<History
+	events={data.events}
+	cards={{
+		...Object.fromEntries(data.history.map((h) => [h.year, h])),
+		...(data.status !== 'pending' || data.printRound
+			? { [data.season]: { status: data.status, printRound: data.printRound } }
+			: {})
+	}}
+	current={data.person}
 />
 
 <Separator class="my-6" />

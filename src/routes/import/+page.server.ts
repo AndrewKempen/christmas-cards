@@ -9,6 +9,9 @@ import {
 	normaliseZip,
 	type ImportedRecipient
 } from '#lib/import/spreadsheet.js';
+import { diffRecipient, type CardState } from '#lib/history.js';
+import { cardStates } from '#lib/server/cards.js';
+import { cardEventStatements, eventInsert, type CardMove } from '#lib/server/history.js';
 import { mergeTags, normaliseTags, parseTags, serialiseTags } from '#lib/tags.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -90,6 +93,15 @@ export const actions: Actions = {
 
 		const existing = await locals.db.select().from(recipient);
 		const people: ExistingPerson[] = [...existing];
+		const byId = new Map(existing.map((r) => [r.id, r]));
+		const cardsBefore = roundYear
+			? await cardStates(
+					locals.db,
+					existing.map((r) => r.id),
+					roundYear
+				)
+			: new Map<string, CardState>();
+		const moves: CardMove[] = [];
 		// Tags are added to what's there, never removed, so tags set in the app survive.
 		const tagsById = new Map(existing.map((r) => [r.id, parseTags(r.tags)]));
 
@@ -122,6 +134,22 @@ export const actions: Actions = {
 						.set({ ...changes, updatedBy: by })
 						.where(eq(recipient.id, id))
 				);
+				const old = byId.get(id);
+				const diff = old
+					? diffRecipient(
+							{ ...old, tags: parseTags(old.tags) },
+							{ ...changes, ...(changes.tags ? { tags: parseTags(changes.tags) } : {}) }
+						)
+					: null;
+				if (diff) {
+					statements.push(
+						eventInsert(locals.db, {
+							recipientId: id,
+							by,
+							detail: { kind: 'changed', source: 'import', changes: diff }
+						})
+					);
+				}
 				updated++;
 			} else if (onlyExisting) {
 				notFound++;
@@ -133,7 +161,12 @@ export const actions: Actions = {
 				statements.push(
 					locals.db
 						.insert(recipient)
-						.values({ id, ...row.recipient, tags: serialiseTags(row.tags), updatedBy: by })
+						.values({ id, ...row.recipient, tags: serialiseTags(row.tags), updatedBy: by }),
+					eventInsert(locals.db, {
+						recipientId: id,
+						by,
+						detail: { kind: 'created', source: 'import' }
+					})
 				);
 				created++;
 				if (row.tags.length) tagged++;
@@ -161,9 +194,24 @@ export const actions: Actions = {
 							}
 						})
 				);
+				moves.push({
+					recipientId: id,
+					from: cardsBefore.get(id) ?? { status: 'pending', round: null },
+					to: { status, round: row.printRound }
+				});
 				if (row.handDelivered) handed++;
 				else rounds++;
 			}
+		}
+		if (roundYear && moves.length) {
+			statements.push(
+				...(await cardEventStatements(locals.db, {
+					moves,
+					year: roundYear,
+					by,
+					source: 'import'
+				}))
+			);
 		}
 
 		if (statements.length > 0) {

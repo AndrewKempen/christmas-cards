@@ -15,6 +15,13 @@
       "when": 1796536413890,
       "tag": "0002_recipient_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797229752332,
+      "tag": "0003_recipient_history",
+      "breakpoints": true
     }
   ]
 }

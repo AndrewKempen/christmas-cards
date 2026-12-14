@@ -144,7 +144,7 @@ export const queryFromParams = (params: Pick<URLSearchParams, 'get'>): ListQuery
 	return {
 		search: params.get('q') ?? '',
 		status: (status &&
-		['pending', 'hand_delivered', 'to_mail', 'mailed', 'skipped'].includes(status)
+		['pending', 'hand_delivered', 'to_mail', 'mailed', 'returned', 'skipped'].includes(status)
 			? status
 			: 'all') as StatusFilter,
 		round: params.get('round') ?? 'any',

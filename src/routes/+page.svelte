@@ -54,7 +54,20 @@
 	const tagsOf = (r: { id: string; tags: string[] }) => pendingTags[r.id] ?? r.tags;
 
 	const visible = $derived(filterRecipients(data.recipients, query, tagging));
-	const statusOrder: CardStatus[] = ['pending', 'to_mail', 'mailed', 'hand_delivered', 'skipped'];
+	const statusOrder: CardStatus[] = [
+		'pending',
+		'to_mail',
+		'mailed',
+		'returned',
+		'hand_delivered',
+		'skipped'
+	];
+	// "Mail came back" only shows once someone's card has come back.
+	const chips = $derived(
+		(['all', ...statusOrder] as const).filter(
+			(s) => s !== 'returned' || counts.returned > 0 || query.status === s
+		)
+	);
 	const counts = $derived.by(() => {
 		const c: Record<StatusFilter, number> = {
 			all: data.recipients.length,
@@ -62,6 +75,7 @@
 			hand_delivered: 0,
 			to_mail: 0,
 			mailed: 0,
+			returned: 0,
 			skipped: 0
 		};
 		for (const r of data.recipients) c[r.status]++;
@@ -91,6 +105,7 @@
 		pending: 'border-border bg-background',
 		to_mail: 'border-amber-300 bg-amber-50 text-amber-900',
 		mailed: 'border-emerald-300 bg-emerald-50 text-emerald-900',
+		returned: 'border-red-300 bg-red-50 text-red-900',
 		hand_delivered: 'border-sky-300 bg-sky-50 text-sky-900',
 		skipped: 'border-border bg-muted text-muted-foreground'
 	};
@@ -237,7 +252,7 @@
 		{/if}
 
 		<div class="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1" role="group" aria-label="Status">
-			{#each ['all', ...statusOrder] as const as s (s)}
+			{#each chips as s (s)}
 				<button
 					type="button"
 					class={cn(
