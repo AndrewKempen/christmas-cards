@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 const timestamps = {
 	createdAt: integer('created_at', { mode: 'timestamp' })
@@ -37,7 +37,14 @@ export const recipient = sqliteTable('recipient', {
 	updatedBy: text('updated_by')
 });
 
-export const cardStatuses = ['pending', 'hand_delivered', 'to_mail', 'mailed', 'skipped'] as const;
+export const cardStatuses = [
+	'pending',
+	'hand_delivered',
+	'to_mail',
+	'mailed',
+	'returned',
+	'skipped'
+] as const;
 export type CardStatus = (typeof cardStatuses)[number];
 
 /** What happened with a recipient's card in a given year. No row means "pending". */
@@ -57,6 +64,32 @@ export const card = sqliteTable(
 	(t) => [primaryKey({ columns: [t.recipientId, t.year] })]
 );
 
+export const eventKinds = ['created', 'changed', 'card', 'archived', 'restored', 'merged'] as const;
+export type EventKind = (typeof eventKinds)[number];
+
+/**
+ * One thing that happened to a recipient, kept forever so their history can be read
+ * year after year. What changed is in `detail` as JSON; see #lib/history.js.
+ */
+export const recipientEvent = sqliteTable(
+	'recipient_event',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		recipientId: text('recipient_id')
+			.notNull()
+			.references(() => recipient.id, { onDelete: 'cascade' }),
+		/** The card season the event belongs to (for card events, the card's year). */
+		year: integer('year').notNull(),
+		at: integer('at', { mode: 'timestamp' })
+			.notNull()
+			.default(sql`(unixepoch())`),
+		by: text('by'),
+		kind: text('kind', { enum: eventKinds }).notNull(),
+		detail: text('detail').notNull().default('{}')
+	},
+	(t) => [index('recipient_event_recipient_idx').on(t.recipientId, t.at)]
+);
+
 /** Simple key/value settings, e.g. the return address printed on envelopes. */
 export const setting = sqliteTable('setting', {
 	key: text('key').primaryKey(),
@@ -70,3 +103,4 @@ export const setting = sqliteTable('setting', {
 export type Recipient = typeof recipient.$inferSelect;
 export type NewRecipient = typeof recipient.$inferInsert;
 export type Card = typeof card.$inferSelect;
+export type RecipientEvent = typeof recipientEvent.$inferSelect;

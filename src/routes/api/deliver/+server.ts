@@ -1,7 +1,8 @@
 import { error, json } from '@sveltejs/kit';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import { parseOp, splitName } from '#lib/deliver.js';
-import { isCardStatus, setCard } from '#lib/server/cards.js';
+import { isCardStatus, setCardStatements } from '#lib/server/cards.js';
+import { eventInsert } from '#lib/server/history.js';
 import { recipient } from '#lib/server/db/schema.js';
 import { seasonFor } from '#lib/season.js';
 import type { RequestHandler } from './$types';
@@ -26,14 +27,44 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			.where(eq(recipient.id, op.id))
 			.get();
 		if (!exists) error(404, 'That person is no longer in the list.');
-		await setCard(db, { id: op.id, year, status: op.status, printRound: op.printRound, by });
+		const [first, ...rest] = await setCardStatements(db, {
+			id: op.id,
+			year,
+			status: op.status,
+			printRound: op.printRound,
+			by,
+			source: 'hand-out'
+		});
+		await db.batch([first, ...rest]);
 	} else if (op.kind === 'add') {
+		// A retried add finds the person already there and changes nothing.
+		const exists = await db
+			.select({ id: recipient.id })
+			.from(recipient)
+			.where(eq(recipient.id, op.id))
+			.get();
 		await db.batch([
 			db
 				.insert(recipient)
 				.values({ id: op.id, envelopeName: op.name, ...splitName(op.name), updatedBy: by })
 				.onConflictDoNothing(),
-			setCard(db, { id: op.id, year, status: 'hand_delivered', printRound: null, by })
+			...(exists
+				? []
+				: [
+						eventInsert(db, {
+							recipientId: op.id,
+							by,
+							detail: { kind: 'created', source: 'hand-out' }
+						})
+					]),
+			...(await setCardStatements(db, {
+				id: op.id,
+				year,
+				status: 'hand_delivered',
+				printRound: null,
+				by,
+				source: 'hand-out'
+			}))
 		]);
 	} else {
 		// Undo of a quick add. Only ever removes someone just added without an address,

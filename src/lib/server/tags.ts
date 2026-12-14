@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { Db } from './db/index.js';
 import { recipient } from './db/schema.js';
+import { eventInsert } from './history.js';
 import { mergeTags, parseTags, removeTags, serialiseTags, tagCounts } from '#lib/tags.js';
 
 export type TagChange = { kind: 'add' | 'remove'; tag: string };
@@ -35,13 +36,22 @@ export const updateTags = async (
 		const stored = serialiseTags(next);
 		if (stored === serialiseTags(current)) continue;
 		statements.push(
-			db.update(recipient).set({ tags: stored, updatedBy: by }).where(eq(recipient.id, row.id))
+			db.update(recipient).set({ tags: stored, updatedBy: by }).where(eq(recipient.id, row.id)),
+			eventInsert(db, {
+				recipientId: row.id,
+				by,
+				detail: {
+					kind: 'changed',
+					source: 'app',
+					changes: { tags: [current.join(', '), next.join(', ')] }
+				}
+			})
 		);
 	}
 	if (statements.length > 0) {
 		await db.batch(statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
 	}
-	return statements.length;
+	return statements.length / 2;
 };
 
 /** Every tag in use (including on archived people), for suggesting on the edit form. */

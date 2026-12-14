@@ -10,6 +10,7 @@ export const statusLabels = {
 	hand_delivered: 'Hand delivered',
 	to_mail: 'To mail',
 	mailed: 'Mailed',
+	returned: 'Mail came back',
 	skipped: 'Skipping this year'
 } as const;
 
