@@ -9,7 +9,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
-	import { NAME_GAP, canMail, envelopeLines } from '#lib/envelope.js';
+	import { NAME_GAP, RETURN_MARGIN, canMail, envelopeLines } from '#lib/envelope.js';
 	import { envelopeDimensions, fonts } from '#lib/settings.js';
 	import { statusLabels } from '#lib/season.js';
 	import { cn } from '#lib/utils.js';
@@ -151,8 +151,9 @@
 					aria-label="Envelope preview"
 				>
 					<div
-						class="absolute leading-[1.25] whitespace-pre-line"
-						style="left: {(0.375 / size.width) * 100}%; top: {(0.375 / size.height) *
+						class="absolute leading-[1.25] whitespace-pre-line [text-box:trim-start_cap_alphabetic]"
+						style="left: {(RETURN_MARGIN / size.width) * 100}%; top: {(RETURN_MARGIN /
+							size.height) *
 							100}%; font-family: {fonts[data.settings.returnFont]
 							.css}; font-size: calc(var(--pt) * {data.settings.returnSize})"
 					>
