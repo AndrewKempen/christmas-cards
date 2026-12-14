@@ -136,9 +136,7 @@
 					>
 						{data.settings.returnAddress || 'Return address'}
 					</div>
-					<div
-						class="absolute top-[55%] left-[36%] -translate-y-1/2 leading-[1.25] whitespace-nowrap"
-					>
+					<div class="absolute top-1/2 left-1/2 -translate-1/2 leading-[1.25] whitespace-nowrap">
 						{#each envelopeLines(sample) as line, i (i)}
 							<div
 								style="font-family: {fonts[

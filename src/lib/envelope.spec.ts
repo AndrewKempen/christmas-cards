@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
-import { buildEnvelopePdf, canMail, envelopeLines } from './envelope.js';
+import { buildEnvelopePdf, canMail, envelopeLines, recipientBlock } from './envelope.js';
 import { defaultSettings, parseSettings } from './settings.js';
 
 const smith = {
@@ -67,6 +67,31 @@ describe('buildEnvelopePdf', () => {
 			)
 		);
 		expect(doc.getPage(0).getSize()).toEqual({ width: 7.5 * 72, height: 5 * 72 });
+	});
+});
+
+describe('recipientBlock', () => {
+	// A fake font whose glyphs reach 0.8 of the size above the baseline and 0.2 below.
+	const font = {
+		pdf: {
+			heightAtSize: (s: number, o?: { descender?: boolean }) =>
+				o?.descender === false ? 0.8 * s : s
+		},
+		has: () => true
+	} as unknown as Parameters<typeof recipientBlock>[0][number]['font'];
+	it('measures the widest line and the top of the name to the last descender', () => {
+		const b = recipientBlock(
+			[
+				{ font, size: 20, width: 150 },
+				{ font, size: 10, width: 200 },
+				{ font, size: 10, width: 120 }
+			],
+			1.25
+		);
+		expect(b).toEqual({ width: 200, ascent: 16, height: 16 + 12.5 + 12.5 + 2 });
+	});
+	it('copes with no lines', () => {
+		expect(recipientBlock([], 1.25)).toEqual({ width: 0, height: 0, ascent: 0 });
 	});
 });
 
