@@ -219,3 +219,46 @@ export const parseDelimitedText = (text: string): Cell[][] => {
 /** Key used to spot the same household already in the database. */
 export const matchKey = (r: Pick<ImportedRecipient, 'envelopeName' | 'address1'>) =>
 	`${normaliseHeader(r.envelopeName)}|${normaliseHeader(r.address1)}`;
+
+/** Someone already in the list, as far as matching an import row needs. */
+export type ExistingPerson = Pick<
+	ImportedRecipient,
+	'envelopeName' | 'address1' | 'firstName' | 'lastName'
+> & { id: string };
+
+/**
+ * Finds the person an import row updates: same envelope name and street, or, when the row
+ * or the person has no street yet, the only person with that envelope name.
+ */
+export const findExisting = <P extends ExistingPerson>(
+	people: readonly P[],
+	r: Pick<ImportedRecipient, 'envelopeName' | 'address1'>
+): P | undefined => {
+	const key = matchKey(r);
+	const exact = people.find((p) => matchKey(p) === key);
+	if (exact) return exact;
+	const name = normaliseHeader(r.envelopeName);
+	const sameName = people.filter((p) => normaliseHeader(p.envelopeName) === name);
+	if (sameName.length !== 1) return undefined;
+	const [only] = sameName;
+	return !normaliseHeader(r.address1) || !normaliseHeader(only.address1) ? only : undefined;
+};
+
+const firstWord = (s: string) => s.toLowerCase().match(/[a-z0-9]+/)?.[0] ?? '';
+
+/**
+ * Someone already in the list who is probably the same household under another name,
+ * e.g. "Jonathan & Sabrina DiBacco" vs "The DiBacco Family" (Jonathan DiBacco).
+ * Matches on last name plus the first first name.
+ */
+export const possibleDuplicate = <P extends ExistingPerson>(
+	people: readonly P[],
+	r: Pick<ImportedRecipient, 'firstName' | 'lastName'>
+): P | undefined => {
+	const last = normaliseHeader(r.lastName);
+	const first = firstWord(r.firstName);
+	if (!last || !first) return undefined;
+	return people.find(
+		(p) => normaliseHeader(p.lastName) === last && firstWord(p.firstName) === first
+	);
+};

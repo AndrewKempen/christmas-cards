@@ -10,7 +10,8 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
 	import {
-		matchKey,
+		findExisting,
+		possibleDuplicate,
 		parseDelimitedText,
 		parseSheet,
 		type Cell,
@@ -30,12 +31,21 @@
 	let submitting = $state(false);
 	let onlyExisting = $state(false);
 
-	const existing = $derived(new Set(data.existingKeys));
 	const rows = $derived(
-		(parsed?.rows ?? []).map((row) => ({
-			...row,
-			isUpdate: existing.has(matchKey(row.recipient))
-		}))
+		(parsed?.rows ?? []).map((row) => {
+			const isUpdate = Boolean(findExisting(data.existing, row.recipient));
+			const dup = isUpdate ? undefined : possibleDuplicate(data.existing, row.recipient);
+			return {
+				...row,
+				isUpdate,
+				warnings: dup
+					? [
+							...row.warnings,
+							`May already be in the list as “${dup.envelopeName}” (${dup.firstName} ${dup.lastName}). Importing adds a second entry.`
+						]
+					: row.warnings
+			};
+		})
 	);
 	const importable = $derived(rows.filter((r) => r.errors.length === 0));
 	const visible = $derived(

@@ -19,6 +19,7 @@
 		hasAddress,
 		queryFromParams,
 		queryToParams,
+		realName,
 		sortOptions,
 		type ListQuery,
 		type StatusFilter
@@ -366,7 +367,14 @@
 								}}
 							>
 								<!-- eslint-enable svelte/no-navigation-without-resolve -->
-								<p class="truncate font-medium">{r.envelopeName}</p>
+								<p class="font-medium break-words">
+									{r.envelopeName}
+									{#if realName(r)}
+										<span class="font-normal whitespace-nowrap text-muted-foreground">
+											({realName(r)})
+										</span>
+									{/if}
+								</p>
 								<p
 									class={cn(
 										'truncate text-sm',
