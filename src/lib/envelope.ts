@@ -49,7 +49,14 @@ export const loadFontFiles = async (settings: PrintSettings): Promise<FontFiles>
 const PT_PER_IN = 72;
 const PT_PER_MM = 72 / 25.4;
 
-type Font = { pdf: PDFFont; has: (ch: string) => boolean };
+/** Inches from the envelope's left and top edges to the return address text. */
+export const RETURN_MARGIN = 0.375;
+
+/** `capHeight` is the height of capital letters as a fraction of the font size. */
+type Font = { pdf: PDFFont; has: (ch: string) => boolean; capHeight: number };
+
+/** Cap heights of the built-in PDF fonts, from their AFM files. */
+const standardCapHeight = { Helvetica: 0.718, TimesRoman: 0.662 };
 
 const embed = async (doc: PDFDocument, name: EnvelopeFont, files: FontFiles): Promise<Font> => {
 	const data = files[name];
@@ -57,13 +64,18 @@ const embed = async (doc: PDFDocument, name: EnvelopeFont, files: FontFiles): Pr
 		// Embed whole fonts: pdf-lib's subsetting drops glyphs from these fonts.
 		const pdf = await doc.embedFont(data, { subset: false });
 		const chars = new Set(pdf.getCharacterSet());
-		return { pdf, has: (ch) => chars.has(ch.codePointAt(0)!) };
+		const face = fontkit.create(data instanceof Uint8Array ? data : new Uint8Array(data));
+		return {
+			pdf,
+			has: (ch) => chars.has(ch.codePointAt(0)!),
+			capHeight: face.capHeight / face.unitsPerEm || 0.7
+		};
 	}
-	const pdf = await doc.embedFont(
-		name === 'TimesRoman' ? StandardFonts.TimesRoman : StandardFonts.Helvetica
-	);
+	const standard = name === 'TimesRoman' ? 'TimesRoman' : 'Helvetica';
+	const pdf = await doc.embedFont(StandardFonts[standard]);
 	return {
 		pdf,
+		capHeight: standardCapHeight[standard],
 		has: (ch) => {
 			try {
 				pdf.encodeText(ch);
@@ -152,11 +164,12 @@ export const buildEnvelopePdf = async (
 	for (const r of recipients) {
 		const page = doc.addPage([W, H]);
 
-		// Return address: top-left, 3/8" in from the edges.
-		let y = H - 0.375 * PT_PER_IN - returnSize + dy;
+		// Return address: top-left, with the same 3/8" margin to the left edge and
+		// to the top of the capital letters on the first line.
+		let y = H - RETURN_MARGIN * PT_PER_IN - returnFont.capHeight * returnSize + dy;
 		for (const line of returnLines) {
 			page.drawText(safeText(returnFont, line), {
-				x: 0.375 * PT_PER_IN + dx,
+				x: RETURN_MARGIN * PT_PER_IN + dx,
 				y,
 				size: returnSize,
 				font: returnFont.pdf
