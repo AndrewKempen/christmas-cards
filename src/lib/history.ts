@@ -28,7 +28,13 @@ export type EventDetail =
 	| { kind: 'archived' }
 	| { kind: 'restored' }
 	/** Another entry for the same person was folded into this one. */
-	| { kind: 'merged'; name: string };
+	| { kind: 'merged'; name: string }
+	/**
+	 * An envelope was sent to the printer. `reprint` when one was printed for them
+	 * earlier in the season (or they were already marked mailed). `single` when it was
+	 * printed on its own or with a few picked people, rather than a whole round.
+	 */
+	| { kind: 'printed'; reprint: boolean; single: boolean; round: number | null };
 
 /** The fields whose changes are worth recording, in the order they're shown. */
 export const TRACKED_FIELDS = [
@@ -166,6 +172,14 @@ export const describeEvent = (
 				lines: [{ label: 'Duplicate', after: detail.name }],
 				source
 			};
+		case 'printed': {
+			const what = detail.reprint ? 'Reprinted envelope' : 'Printed envelope';
+			return {
+				title: detail.round ? `${what} (round ${detail.round})` : what,
+				lines: [],
+				source: detail.single ? 'on its own' : ''
+			};
+		}
 		case 'card': {
 			const { from, to } = detail;
 			let title = cardLabel(to);
@@ -216,6 +230,13 @@ export const describeEvent = (
 		}
 	}
 };
+
+/**
+ * Whether printing now counts as a reprint: an envelope was already printed for them
+ * this season, or their card is already marked mailed (printed before this was logged).
+ */
+export const isReprint = (printedBefore: boolean, status: CardStatus | undefined) =>
+	printedBefore || status === 'mailed' || status === 'returned';
 
 /** Newest year first, newest event first within a year. */
 export const groupByYear = <E extends { id: number; year: number; at: Date | number }>(

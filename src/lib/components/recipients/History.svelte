@@ -52,6 +52,7 @@
 		if (d.kind === 'changed') return PencilIcon;
 		if (d.kind === 'archived' || d.kind === 'restored') return ArchiveIcon;
 		if (d.kind === 'merged') return MergeIcon;
+		if (d.kind === 'printed') return PrinterIcon;
 		if (d.kind === 'card') {
 			if (d.to.status === 'returned') return MailWarningIcon;
 			if (d.to.status === 'hand_delivered') return GiftIcon;

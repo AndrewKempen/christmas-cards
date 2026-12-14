@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import PrinterIcon from '@lucide/svelte/icons/printer';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -11,7 +13,7 @@
 	import { envelopeDimensions, fonts } from '#lib/settings.js';
 	import { statusLabels } from '#lib/season.js';
 	import { cn } from '#lib/utils.js';
-	import { importFresh } from '#lib/stale-app.js';
+	import { logPrinted, openEnvelopePdf } from '#lib/print-envelopes.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -48,24 +50,44 @@
 
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-	const makePdf = async (people: typeof toPrint, label: string) => {
+	// People picked for a one-off print or reprint. Only those in the round on screen count.
+	const selected = new SvelteSet<string>();
+	const picked = $derived(inRound.filter((p) => selected.has(p.id) && canMail(p)));
+	const wasPrinted = (p: (typeof inRound)[number]) => p.printed || p.status === 'mailed';
+
+	/**
+	 * Makes the PDF and opens it. `log` notes the print in each person's history;
+	 * `single` marks a one-off (a few people) rather than the whole round.
+	 */
+	const makePdf = async (
+		people: typeof toPrint,
+		label: string,
+		log: false | { single: boolean } = false
+	) => {
 		building = true;
 		try {
-			const { buildEnvelopePdf, loadFontFiles } = await importFresh(
-				() => import('#lib/envelope.js')
-			);
-			const bytes = await buildEnvelopePdf(
-				people,
-				data.settings,
-				await loadFontFiles(data.settings)
-			);
-			if (pdfUrl) URL.revokeObjectURL(pdfUrl);
-			pdfUrl = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }));
+			pdfUrl = await openEnvelopePdf(people, data.settings);
 			pdfLabel = label;
-			window.open(pdfUrl, '_blank');
 		} finally {
 			building = false;
 		}
+		if (
+			log &&
+			(await logPrinted(
+				people.map((p) => p.id),
+				log
+			))
+		)
+			await invalidateAll();
+	};
+
+	const printSome = async (people: typeof toPrint) => {
+		const label =
+			people.length === 1
+				? `envelope for ${people[0].envelopeName}`
+				: plural(people.length, 'envelope');
+		await makePdf(people, label, { single: true });
+		selected.clear();
 	};
 </script>
 
@@ -169,7 +191,9 @@
 					<Button
 						disabled={building || toPrint.length === 0}
 						onclick={() =>
-							makePdf(toPrint, `${plural(toPrint.length, 'envelope')} for round ${round}`)}
+							makePdf(toPrint, `${plural(toPrint.length, 'envelope')} for round ${round}`, {
+								single: false
+							})}
 					>
 						<PrinterIcon />
 						{building ? 'Making PDF…' : `Print ${plural(toPrint.length, 'envelope')}`}
@@ -185,8 +209,12 @@
 				{/if}
 				<label class="flex items-center gap-2 text-sm">
 					<Checkbox bind:checked={includeMailed} />
-					Include people already marked mailed (for reprints)
+					Include people already marked mailed
 				</label>
+				<p class="text-sm text-muted-foreground">
+					To reprint one that jammed or smeared, tap the printer next to their name below, or tick a
+					few and print just those. Their round and status stay as they are.
+				</p>
 				<details class="text-sm text-muted-foreground">
 					<summary class="cursor-pointer">Printing tips for the ET-8550</summary>
 					<ul class="mt-2 list-disc space-y-1 pl-5">
@@ -197,6 +225,16 @@
 						<li>
 							Print the test envelope on a sheet of plain paper first and hold it against an
 							envelope to check the position and which way to feed it.
+						</li>
+						<li>
+							Smearing or scuffs: turn on <strong>Thick Paper</strong> on the printer (Settings → General
+							Settings → Printer Settings), or tick "Thick Paper and Envelopes" in the driver's extended
+							settings. It prints slower but lifts the head off the envelope. Turn it off again for photos.
+						</li>
+						<li>
+							Set the paper type to <strong>Envelope</strong> and quality to Standard, not High, so less
+							ink goes down. Flatten envelopes first and take each one off the tray as it comes out instead
+							of letting them stack.
 						</li>
 						<li>
 							If it's a little off, adjust the line-up in
@@ -247,14 +285,51 @@
 			</Alert.Root>
 		{/if}
 
+		{#if picked.length}
+			<div
+				class="sticky bottom-2 z-10 flex flex-wrap items-center gap-2 rounded-lg border bg-background p-3 shadow-md"
+			>
+				<p class="flex-1 text-sm">{plural(picked.length, 'envelope')} picked</p>
+				<Button variant="ghost" size="sm" onclick={() => selected.clear()}>Clear</Button>
+				<Button size="sm" disabled={building} onclick={() => printSome(picked)}>
+					<PrinterIcon />
+					Print {picked.length === 1 ? 'it' : `these ${picked.length}`}
+				</Button>
+			</div>
+		{/if}
+
 		<ul class="divide-y rounded-lg border">
 			{#each inRound as p (p.id)}
 				<li class="flex items-center gap-3 px-3 py-2 text-sm">
+					{#if canMail(p)}
+						<Checkbox
+							checked={selected.has(p.id)}
+							onCheckedChange={(on) => (on ? selected.add(p.id) : selected.delete(p.id))}
+							aria-label="Pick {p.envelopeName} to print"
+						/>
+					{:else}
+						<span class="size-4 shrink-0"></span>
+					{/if}
 					<a href={resolve('/recipients/[id]', { id: p.id })} class="min-w-0 flex-1">
 						<p class="truncate font-medium">{p.envelopeName}</p>
 						<p class="truncate text-muted-foreground">{envelopeLines(p).slice(1).join(', ')}</p>
 					</a>
-					<span class="shrink-0 text-xs text-muted-foreground">{statusLabels[p.status]}</span>
+					<span class="shrink-0 text-right text-xs text-muted-foreground">
+						{statusLabels[p.status]}{#if p.printed && p.status !== 'mailed'}<br />Printed{/if}
+					</span>
+					{#if canMail(p)}
+						<Button
+							variant="ghost"
+							size="icon"
+							class="shrink-0"
+							disabled={building}
+							onclick={() => printSome([p])}
+							aria-label="{wasPrinted(p) ? 'Reprint' : 'Print'} envelope for {p.envelopeName}"
+							title={wasPrinted(p) ? 'Reprint this envelope' : 'Print this envelope'}
+						>
+							<PrinterIcon />
+						</Button>
+					{/if}
 				</li>
 			{/each}
 		</ul>

@@ -67,7 +67,15 @@ export const card = sqliteTable(
 	(t) => [primaryKey({ columns: [t.recipientId, t.year] })]
 );
 
-export const eventKinds = ['created', 'changed', 'card', 'archived', 'restored', 'merged'] as const;
+export const eventKinds = [
+	'created',
+	'changed',
+	'card',
+	'archived',
+	'restored',
+	'merged',
+	'printed'
+] as const;
 export type EventKind = (typeof eventKinds)[number];
 
 /**

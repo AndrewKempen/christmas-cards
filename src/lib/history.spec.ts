@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { describeEvent, diffRecipient, groupByYear, readDetail, undoesCard } from './history.js';
+import {
+	describeEvent,
+	diffRecipient,
+	groupByYear,
+	isReprint,
+	readDetail,
+	undoesCard
+} from './history.js';
 
 describe('diffRecipient', () => {
 	it('records only fields that changed', () => {
@@ -145,5 +152,23 @@ describe('groupByYear', () => {
 			{ year: 2026, events: [e(3, 2026, 5), e(2, 2026, 3)] },
 			{ year: 2025, events: [e(4, 2025, 2), e(1, 2025, 1)] }
 		]);
+	});
+});
+
+describe('printed envelopes', () => {
+	it('names a reprint and the round, and marks a one-off', () => {
+		expect(describeEvent({ kind: 'printed', reprint: true, single: true, round: 2 })).toMatchObject(
+			{ title: 'Reprinted envelope (round 2)', source: 'on its own' }
+		);
+		expect(
+			describeEvent({ kind: 'printed', reprint: false, single: false, round: null })
+		).toMatchObject({ title: 'Printed envelope', source: '' });
+	});
+
+	it('counts as a reprint after an earlier print or once mailed', () => {
+		expect(isReprint(false, 'to_mail')).toBe(false);
+		expect(isReprint(false, undefined)).toBe(false);
+		expect(isReprint(true, 'to_mail')).toBe(true);
+		expect(isReprint(false, 'mailed')).toBe(true);
 	});
 });

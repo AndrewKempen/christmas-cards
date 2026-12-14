@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import MailWarningIcon from '@lucide/svelte/icons/mail-warning';
+	import PrinterIcon from '@lucide/svelte/icons/printer';
 	import AddressFromPhoto from '#lib/components/recipients/AddressFromPhoto.svelte';
 	import History from '#lib/components/recipients/History.svelte';
 	import RecipientForm from '#lib/components/recipients/RecipientForm.svelte';
@@ -12,6 +13,8 @@
 	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import { statusLabels } from '#lib/season.js';
+	import { canMail } from '#lib/envelope.js';
+	import { logPrinted, openEnvelopePdf } from '#lib/print-envelopes.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -29,6 +32,19 @@
 		const result = deserialize(await res.text());
 		if (result.type !== 'success') throw new Error('Couldn’t save the address. Please try again.');
 		await invalidateAll();
+	};
+
+	let printing = $state(false);
+	let pdfUrl = $state('');
+	const reprint = $derived(data.printed || data.status === 'mailed' || data.status === 'returned');
+	const printEnvelope = async () => {
+		printing = true;
+		try {
+			pdfUrl = await openEnvelopePdf([data.person], data.settings);
+		} finally {
+			printing = false;
+		}
+		if (await logPrinted([data.person.id], { single: true })) await invalidateAll();
 	};
 
 	const keepValues =
@@ -89,6 +105,22 @@
 	<p class="mt-2 text-xs text-muted-foreground">
 		Putting someone in a print round marks them "To mail". Changes save straight away.
 	</p>
+	{#if canMail(data.person)}
+		<div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+			<Button variant="outline" size="sm" disabled={printing} onclick={printEnvelope}>
+				<PrinterIcon />
+				{printing ? 'Making PDF…' : reprint ? 'Reprint envelope' : 'Print envelope'}
+			</Button>
+			{#if pdfUrl}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- local blob: URL -->
+				<a class="text-sm underline" href={pdfUrl} target="_blank" rel="noopener">Open the PDF</a>
+			{:else}
+				<span class="text-xs text-muted-foreground">
+					Just this one. Their round stays the same.
+				</span>
+			{/if}
+		</div>
+	{/if}
 	{#if data.status === 'mailed'}
 		<form method="POST" action="?/cards" class="mt-3" use:enhance={keepValues}>
 			<input type="hidden" name="action" value="status" />
