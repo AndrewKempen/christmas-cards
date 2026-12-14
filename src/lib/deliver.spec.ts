@@ -16,8 +16,7 @@ const id2 = '22222222-2222-4222-8222-222222222222';
 const person = (over: Partial<DeliverPerson>): DeliverPerson => ({
 	id: id1,
 	envelopeName: '',
-	firstName: '',
-	lastName: '',
+	people: [],
 	city: '',
 	hasAddress: true,
 	status: 'pending',
@@ -27,23 +26,27 @@ const person = (over: Partial<DeliverPerson>): DeliverPerson => ({
 
 describe('splitName', () => {
 	it('leaves a family name whole', () => {
-		expect(splitName('Schoen Family')).toEqual({ firstName: '', lastName: '' });
+		expect(splitName('Schoen Family')).toEqual([]);
 	});
 	it('splits a simple name', () => {
-		expect(splitName('Mary Ann Jones')).toEqual({ firstName: 'Mary Ann', lastName: 'Jones' });
+		expect(splitName('Mary Ann Jones')).toEqual([{ first: 'Mary Ann', last: 'Jones' }]);
 	});
 	it('leaves family and couple names whole', () => {
-		expect(splitName('The Smith Family')).toEqual({ firstName: '', lastName: '' });
-		expect(splitName('Bob & Sue Lee')).toEqual({ firstName: '', lastName: '' });
-		expect(splitName('Cher')).toEqual({ firstName: '', lastName: '' });
+		expect(splitName('The Smith Family')).toEqual([]);
+		expect(splitName('Bob & Sue Lee')).toEqual([]);
+		expect(splitName('Cher')).toEqual([]);
 	});
 });
 
 describe('searchPeople', () => {
 	const people = [
-		person({ id: 'a', envelopeName: 'The Smith Family', lastName: 'Smith' }),
-		person({ id: 'b', envelopeName: 'Jo Blacksmith', firstName: 'Jo', lastName: 'Blacksmith' }),
-		person({ id: 'c', envelopeName: 'Zoë Adams', firstName: 'Zoë', lastName: 'Adams' })
+		person({ id: 'a', envelopeName: 'The Smith Family', people: [{ first: '', last: 'Smith' }] }),
+		person({
+			id: 'b',
+			envelopeName: 'Jo Blacksmith',
+			people: [{ first: 'Jo', last: 'Blacksmith' }]
+		}),
+		person({ id: 'c', envelopeName: 'Zoë Adams', people: [{ first: 'Zoë', last: 'Adams' }] })
 	];
 	it('sorts everyone by last name with no search', () => {
 		expect(searchPeople(people, '').map((p) => p.id)).toEqual(['c', 'b', 'a']);
@@ -72,7 +75,7 @@ describe('applyOp', () => {
 		expect(added).toHaveLength(2);
 		expect(added[1]).toMatchObject({
 			envelopeName: 'New Person',
-			lastName: 'Person',
+			people: [{ first: 'New', last: 'Person' }],
 			hasAddress: false,
 			status: 'hand_delivered'
 		});

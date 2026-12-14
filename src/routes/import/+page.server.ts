@@ -7,8 +7,10 @@ import {
 	findExisting,
 	type ExistingPerson,
 	normaliseZip,
-	type ImportedRecipient
+	type ImportedRecipient,
+	importedPeople
 } from '#lib/import/spreadsheet.js';
+import { normalisePeople, parsePeople, serialisePeople } from '#lib/people.js';
 import { diffRecipient, type CardState } from '#lib/history.js';
 import { cardStates } from '#lib/server/cards.js';
 import { cardEventStatements, eventInsert, type CardMove } from '#lib/server/history.js';
@@ -16,8 +18,6 @@ import { mergeTags, normaliseTags, parseTags, serialiseTags } from '#lib/tags.js
 import type { Actions, PageServerLoad } from './$types';
 
 const FIELDS = [
-	'firstName',
-	'lastName',
 	'envelopeName',
 	'address1',
 	'address2',
@@ -27,20 +27,20 @@ const FIELDS = [
 	'country',
 	'email',
 	'phone'
-] as const satisfies readonly (keyof ImportedRecipient)[];
+] as const satisfies readonly Exclude<keyof ImportedRecipient, 'people'>[];
 
 const MAX_ROWS = 2000;
 
 export const load: PageServerLoad = async ({ locals }) => {
-	const existing: ExistingPerson[] = await locals.db
+	const rows = await locals.db
 		.select({
 			id: recipient.id,
 			envelopeName: recipient.envelopeName,
 			address1: recipient.address1,
-			firstName: recipient.firstName,
-			lastName: recipient.lastName
+			people: recipient.people
 		})
 		.from(recipient);
+	const existing: ExistingPerson[] = rows.map((r) => ({ ...r, people: parsePeople(r.people) }));
 	return { existing };
 };
 
@@ -55,7 +55,9 @@ const clean = (value: unknown): IncomingRow | null => {
 	if (!value || typeof value !== 'object') return null;
 	const v = value as Record<string, unknown>;
 	const r = (v.recipient ?? {}) as Record<string, unknown>;
-	const out = {} as ImportedRecipient;
+	const out = {
+		people: normalisePeople(Array.isArray(r.people) ? r.people.slice(0, 1) : [])
+	} as ImportedRecipient;
 	for (const f of FIELDS) out[f] = typeof r[f] === 'string' ? r[f].trim().slice(0, 300) : '';
 	out.zip = normaliseZip(out.zip, out.country);
 	const round = v.printRound;
@@ -92,7 +94,8 @@ export const actions: Actions = {
 		const valid = rows.filter((r) => checkRecipient(r.recipient).errors.length === 0);
 
 		const existing = await locals.db.select().from(recipient);
-		const people: ExistingPerson[] = [...existing];
+		const people: ExistingPerson[] = existing.map((r) => ({ ...r, people: parsePeople(r.people) }));
+		const peopleById = new Map(people.map((p) => [p.id, p.people]));
 		const byId = new Map(existing.map((r) => [r.id, r]));
 		const cardsBefore = roundYear
 			? await cardStates(
@@ -119,8 +122,16 @@ export const actions: Actions = {
 			if (id) {
 				// Only overwrite fields the spreadsheet actually has a value for,
 				// so edits made in the app aren't wiped by blanks in an old sheet.
-				const changes: Partial<ImportedRecipient> & { tags?: string } = {};
+				const changes: Partial<Omit<ImportedRecipient, 'people'>> & {
+					tags?: string;
+					people?: string;
+				} = {};
 				for (const f of FIELDS) if (row.recipient[f]) changes[f] = row.recipient[f];
+				const newPeople = importedPeople(peopleById.get(id) ?? [], row.recipient.people);
+				if (newPeople) {
+					peopleById.set(id, newPeople);
+					changes.people = serialisePeople(newPeople);
+				}
 				if (row.tags.length) {
 					const before = tagsById.get(id) ?? [];
 					const after = mergeTags(before, row.tags);
@@ -137,8 +148,12 @@ export const actions: Actions = {
 				const old = byId.get(id);
 				const diff = old
 					? diffRecipient(
-							{ ...old, tags: parseTags(old.tags) },
-							{ ...changes, ...(changes.tags ? { tags: parseTags(changes.tags) } : {}) }
+							{ ...old, people: parsePeople(old.people), tags: parseTags(old.tags) },
+							{
+								...changes,
+								...(changes.tags ? { tags: parseTags(changes.tags) } : {}),
+								...(newPeople ? { people: newPeople } : {})
+							}
 						)
 					: null;
 				if (diff) {
@@ -157,11 +172,16 @@ export const actions: Actions = {
 			} else {
 				id = crypto.randomUUID();
 				people.push({ id, ...row.recipient });
+				peopleById.set(id, row.recipient.people);
 				tagsById.set(id, row.tags);
 				statements.push(
-					locals.db
-						.insert(recipient)
-						.values({ id, ...row.recipient, tags: serialiseTags(row.tags), updatedBy: by }),
+					locals.db.insert(recipient).values({
+						id,
+						...row.recipient,
+						people: serialisePeople(row.recipient.people),
+						tags: serialiseTags(row.tags),
+						updatedBy: by
+					}),
 					eventInsert(locals.db, {
 						recipientId: id,
 						by,

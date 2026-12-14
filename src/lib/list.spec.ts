@@ -11,8 +11,7 @@ import {
 const base: ListRecipient = {
 	id: '',
 	envelopeName: '',
-	firstName: '',
-	lastName: '',
+	people: [],
 	address1: '1 Main St',
 	address2: '',
 	city: 'Boston',
@@ -29,7 +28,7 @@ const people: ListRecipient[] = [
 		...base,
 		id: 'a',
 		envelopeName: 'The Smiths',
-		lastName: 'Smith',
+		people: [{ first: '', last: 'Smith' }],
 		status: 'mailed',
 		printRound: 1,
 		updatedAt: 3
@@ -38,7 +37,7 @@ const people: ListRecipient[] = [
 		...base,
 		id: 'b',
 		envelopeName: 'José Álvarez',
-		lastName: 'Álvarez',
+		people: [{ first: '', last: 'Álvarez' }],
 		city: 'Austin',
 		state: 'TX',
 		updatedAt: 1
@@ -56,7 +55,7 @@ const people: ListRecipient[] = [
 		...base,
 		id: 'd',
 		envelopeName: 'The Lees',
-		lastName: 'Lee',
+		people: [{ first: '', last: 'Lee' }],
 		status: 'to_mail',
 		printRound: 2,
 		updatedAt: 0
@@ -65,6 +64,20 @@ const people: ListRecipient[] = [
 const ids = (list: ListRecipient[]) => list.map((r) => r.id);
 
 describe('filterRecipients', () => {
+	it('finds anyone in the household', () => {
+		const family: ListRecipient = {
+			...base,
+			id: 'f',
+			envelopeName: 'The Kira Family',
+			people: [
+				{ first: 'Kim', last: 'Kira' },
+				{ first: 'Jennifer', last: 'Kira' }
+			]
+		};
+		expect(
+			ids(filterRecipients([family, ...people], { ...defaultQuery, search: 'jennifer' }))
+		).toEqual(['f']);
+	});
 	it('sorts by last name with blanks last', () => {
 		expect(ids(filterRecipients(people, defaultQuery))).toEqual(['b', 'd', 'a', 'c']);
 	});
@@ -119,8 +132,8 @@ describe('query params', () => {
 });
 
 describe('realName', () => {
-	const r = (envelopeName: string, firstName: string, lastName: string) =>
-		realName({ envelopeName, firstName, lastName });
+	const r = (envelopeName: string, first: string, last: string) =>
+		realName({ envelopeName, people: [{ first, last }] });
 	it('names the person behind a family name', () => {
 		expect(r('The DiBacco Family', 'Angelica', 'DiBacco')).toBe('Angelica DiBacco');
 		expect(r('The Miura Family', 'Todd, Kristie, Brittany', 'Miura')).toBe(
@@ -135,5 +148,23 @@ describe('realName', () => {
 	});
 	it('stays empty without a first name', () => {
 		expect(r('The Smiths', '', 'Smith')).toBe('');
+		expect(realName({ envelopeName: 'The Smiths', people: [] })).toBe('');
+	});
+	it('names everyone in the household', () => {
+		const people = [
+			{ first: 'Jonathan', last: 'DiBacco' },
+			{ first: 'Sabrina', last: 'DiBacco' }
+		];
+		expect(realName({ envelopeName: 'The DiBacco Family', people })).toBe(
+			'Jonathan & Sabrina DiBacco'
+		);
+		expect(realName({ envelopeName: 'Jonathan & Sabrina DiBacco', people })).toBe('');
+		// The kids aren't on the envelope, so everyone is shown.
+		expect(
+			realName({
+				envelopeName: 'Jonathan & Sabrina DiBacco',
+				people: [...people, { first: 'Leo', last: 'DiBacco' }]
+			})
+		).toBe('Jonathan, Sabrina & Leo DiBacco');
 	});
 });

@@ -3,6 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { card, recipient } from '#lib/server/db/schema.js';
 import { readCardChange, updateCards } from '#lib/server/cards.js';
 import { readTagChange, updateTags } from '#lib/server/tags.js';
+import { parsePeople } from '#lib/people.js';
 import { seasonFor } from '#lib/season.js';
 import { parseTags } from '#lib/tags.js';
 import type { ListRecipient } from '#lib/list.js';
@@ -14,8 +15,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		.select({
 			id: recipient.id,
 			envelopeName: recipient.envelopeName,
-			firstName: recipient.firstName,
-			lastName: recipient.lastName,
+			people: recipient.people,
 			address1: recipient.address1,
 			address2: recipient.address2,
 			city: recipient.city,
@@ -34,6 +34,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const recipients: ListRecipient[] = rows.map((r) => ({
 		...r,
 		status: r.status ?? 'pending',
+		people: parsePeople(r.people),
 		tags: parseTags(r.tags)
 	}));
 	return { recipients };

@@ -1,6 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import { parseOp, splitName } from '#lib/deliver.js';
+import { serialisePeople } from '#lib/people.js';
 import { isCardStatus, setCardStatements } from '#lib/server/cards.js';
 import { eventInsert } from '#lib/server/history.js';
 import { recipient } from '#lib/server/db/schema.js';
@@ -46,7 +47,12 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		await db.batch([
 			db
 				.insert(recipient)
-				.values({ id: op.id, envelopeName: op.name, ...splitName(op.name), updatedBy: by })
+				.values({
+					id: op.id,
+					envelopeName: op.name,
+					people: serialisePeople(splitName(op.name)),
+					updatedBy: by
+				})
 				.onConflictDoNothing(),
 			...(exists
 				? []

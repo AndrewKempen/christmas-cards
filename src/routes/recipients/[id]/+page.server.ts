@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { card, recipient } from '#lib/server/db/schema.js';
 import { readRecipientForm, recipientRow } from '#lib/recipients.js';
 import { allTags } from '#lib/server/tags.js';
+import { parsePeople } from '#lib/people.js';
 import { parseTags } from '#lib/tags.js';
 import { readAddressForm } from '#lib/address-photo.js';
 import { readCardChange, updateCards } from '#lib/server/cards.js';
@@ -31,7 +32,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	}));
 
 	return {
-		person: { ...person, tags: parseTags(person.tags) },
+		person: { ...person, people: parsePeople(person.people), tags: parseTags(person.tags) },
 		allTags: await allTags(locals.db),
 		status: thisYear?.status ?? 'pending',
 		printRound: thisYear?.printRound ?? null,
@@ -46,7 +47,10 @@ export const actions: Actions = {
 		if (errors.length) return fail(400, { values, errors });
 		const [before] = await locals.db.select().from(recipient).where(eq(recipient.id, params.id));
 		if (!before) error(404, 'That person is no longer in the list.');
-		const changes = diffRecipient({ ...before, tags: parseTags(before.tags) }, values);
+		const changes = diffRecipient(
+			{ ...before, people: parsePeople(before.people), tags: parseTags(before.tags) },
+			values
+		);
 		await locals.db.batch([
 			locals.db
 				.update(recipient)

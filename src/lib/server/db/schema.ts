@@ -16,10 +16,13 @@ export const recipient = sqliteTable('recipient', {
 	id: text('id')
 		.primaryKey()
 		.$defaultFn(() => crypto.randomUUID()),
-	firstName: text('first_name').notNull().default(''),
-	lastName: text('last_name').notNull().default(''),
 	/** The name exactly as it should appear on the envelope, e.g. "The Smith Family". */
 	envelopeName: text('envelope_name').notNull(),
+	/**
+	 * JSON array of the people in the household, each { first, last }.
+	 * Read and write it with #lib/people.js.
+	 */
+	people: text('people').notNull().default('[]'),
 	address1: text('address1').notNull().default(''),
 	address2: text('address2').notNull().default(''),
 	city: text('city').notNull().default(''),

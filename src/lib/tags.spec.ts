@@ -48,8 +48,7 @@ describe('tag filter', () => {
 	const person = (id: string, tags: string[]): ListRecipient => ({
 		id,
 		envelopeName: id,
-		firstName: '',
-		lastName: id,
+		people: [{ first: '', last: id }],
 		address1: '',
 		address2: '',
 		city: '',

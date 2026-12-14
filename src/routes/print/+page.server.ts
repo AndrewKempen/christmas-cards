@@ -1,5 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { and, asc, eq, isNotNull } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
 import { card, recipient } from '#lib/server/db/schema.js';
 import { updateCards } from '#lib/server/cards.js';
 import { getPrintSettings } from '#lib/server/settings.js';
@@ -12,7 +12,6 @@ export const load: PageServerLoad = async ({ locals }) => {
 		.select({
 			id: recipient.id,
 			envelopeName: recipient.envelopeName,
-			lastName: recipient.lastName,
 			address1: recipient.address1,
 			address2: recipient.address2,
 			city: recipient.city,
@@ -25,7 +24,11 @@ export const load: PageServerLoad = async ({ locals }) => {
 		.from(card)
 		.innerJoin(recipient, eq(card.recipientId, recipient.id))
 		.where(and(eq(card.year, season), isNotNull(card.printRound), eq(recipient.archived, false)))
-		.orderBy(asc(card.printRound), asc(recipient.lastName), asc(recipient.envelopeName));
+		.orderBy(
+			asc(card.printRound),
+			asc(sql`json_extract(${recipient.people}, '$[0].last')`),
+			asc(recipient.envelopeName)
+		);
 
 	return {
 		settings: await getPrintSettings(locals.db),
