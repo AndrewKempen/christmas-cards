@@ -17,6 +17,7 @@
 		type Cell,
 		type ParsedImport
 	} from '#lib/import/spreadsheet.js';
+	import { formatPeople } from '#lib/people.js';
 	import { formatAddress } from '#lib/season.js';
 	import { importFresh } from '#lib/stale-app.js';
 	import type { PageProps } from './$types';
@@ -43,7 +44,7 @@
 				warnings: dup
 					? [
 							...row.warnings,
-							`May already be in the list as “${dup.envelopeName}” (${dup.firstName} ${dup.lastName}). Importing adds a second entry.`
+							`May already be in the list as “${dup.envelopeName}” (${formatPeople(dup.people)}). Importing adds a second entry.`
 						]
 					: row.warnings
 			};

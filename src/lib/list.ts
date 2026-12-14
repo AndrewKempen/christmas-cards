@@ -1,11 +1,11 @@
 import type { CardStatus } from '#lib/server/db/schema.js';
+import { formatPeople, peopleText, sortLastName, type Person } from '#lib/people.js';
 import { sameTag } from '#lib/tags.js';
 
 export type ListRecipient = {
 	id: string;
 	envelopeName: string;
-	firstName: string;
-	lastName: string;
+	people: Person[];
 	address1: string;
 	address2: string;
 	city: string;
@@ -58,23 +58,19 @@ export const fold = (s: string) =>
 		.toLowerCase();
 
 /**
- * The person's own name, for showing beside an envelope name that doesn't include it,
- * so "The DiBacco Family" reads "The DiBacco Family (Angelica DiBacco)".
- * Empty when the envelope name already says who it is.
+ * The people's own names, for showing beside an envelope name that doesn't include them,
+ * so "The DiBacco Family" reads "The DiBacco Family (Jonathan & Sabrina DiBacco)".
+ * Empty when the envelope name already names everyone (by first name).
  */
-export const realName = (r: { envelopeName: string; firstName: string; lastName: string }) => {
-	const full = [r.firstName, r.lastName]
-		.map((s) => s.trim())
-		.filter(Boolean)
-		.join(' ');
-	if (!r.firstName.trim()) return '';
+export const realName = (r: { envelopeName: string; people: readonly Person[] }) => {
 	const words = (s: string) =>
 		fold(s)
 			.split(/[^\p{L}\p{N}]+/u)
 			.filter(Boolean);
 	const envelope = new Set(words(r.envelopeName));
-	const first = words(r.firstName)[0];
-	return first && envelope.has(first) ? '' : full;
+	const firsts = r.people.map((p) => words(p.first)[0]).filter(Boolean);
+	if (!firsts.length || firsts.every((f) => envelope.has(f))) return '';
+	return formatPeople(r.people);
 };
 
 export const hasAddress = (r: Pick<ListRecipient, 'address1' | 'city'>) =>
@@ -88,7 +84,8 @@ const compareText = (a: string, b: string) => {
 
 const comparators: Record<SortKey, (a: ListRecipient, b: ListRecipient) => number> = {
 	lastName: (a, b) =>
-		compareText(a.lastName, b.lastName) || compareText(a.envelopeName, b.envelopeName),
+		compareText(sortLastName(a.people), sortLastName(b.people)) ||
+		compareText(a.envelopeName, b.envelopeName),
 	envelopeName: (a, b) => compareText(a.envelopeName, b.envelopeName),
 	place: (a, b) =>
 		compareText(a.state, b.state) ||
@@ -96,7 +93,7 @@ const comparators: Record<SortKey, (a: ListRecipient, b: ListRecipient) => numbe
 		compareText(a.envelopeName, b.envelopeName),
 	round: (a, b) =>
 		(a.printRound ?? Infinity) - (b.printRound ?? Infinity) ||
-		compareText(a.lastName, b.lastName) ||
+		compareText(sortLastName(a.people), sortLastName(b.people)) ||
 		compareText(a.envelopeName, b.envelopeName),
 	recent: (a, b) => b.updatedAt - a.updatedAt
 };
@@ -121,8 +118,7 @@ export const filterRecipients = (
 				const haystack = fold(
 					[
 						r.envelopeName,
-						r.firstName,
-						r.lastName,
+						peopleText(r.people),
 						r.address1,
 						r.address2,
 						r.city,

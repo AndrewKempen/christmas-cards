@@ -4,6 +4,7 @@
  * (which re-validates before writing).
  */
 
+import { personList, type Person } from '#lib/people.js';
 import { splitTags } from '#lib/tags.js';
 
 export type ImportField =
@@ -39,8 +40,8 @@ const HEADER_ALIASES: Record<ImportField, string[]> = {
 };
 
 export type ImportedRecipient = {
-	firstName: string;
-	lastName: string;
+	/** From the First Name and Last Name columns: at most one person. */
+	people: Person[];
 	envelopeName: string;
 	address1: string;
 	address2: string;
@@ -176,8 +177,7 @@ export const parseSheet = (sheet: Cell[][]): ParsedImport => {
 		const lastName = get(row, 'lastName');
 		const country = get(row, 'country');
 		const recipient: ImportedRecipient = {
-			firstName,
-			lastName,
+			people: personList(firstName, lastName),
 			envelopeName: get(row, 'envelopeName'),
 			address1: get(row, 'address1'),
 			address2: get(row, 'address2'),
@@ -250,10 +250,9 @@ export const matchKey = (r: Pick<ImportedRecipient, 'envelopeName' | 'address1'>
 	`${normaliseHeader(r.envelopeName)}|${normaliseHeader(r.address1)}`;
 
 /** Someone already in the list, as far as matching an import row needs. */
-export type ExistingPerson = Pick<
-	ImportedRecipient,
-	'envelopeName' | 'address1' | 'firstName' | 'lastName'
-> & { id: string };
+export type ExistingPerson = Pick<ImportedRecipient, 'envelopeName' | 'address1' | 'people'> & {
+	id: string;
+};
 
 /**
  * Finds the person an import row updates: same envelope name and street, or, when the row
@@ -275,19 +274,38 @@ export const findExisting = <P extends ExistingPerson>(
 
 const firstWord = (s: string) => s.toLowerCase().match(/[a-z0-9]+/)?.[0] ?? '';
 
+const sameName = (a: Person, b: Person) => {
+	const last = normaliseHeader(a.last);
+	const first = firstWord(a.first);
+	return Boolean(last && first) && normaliseHeader(b.last) === last && firstWord(b.first) === first;
+};
+
 /**
  * Someone already in the list who is probably the same household under another name,
  * e.g. "Jonathan & Sabrina DiBacco" vs "The DiBacco Family" (Jonathan DiBacco).
- * Matches on last name plus the first first name.
+ * Matches when anyone in the row and anyone in the household share a last name and
+ * the first word of their first name.
  */
 export const possibleDuplicate = <P extends ExistingPerson>(
-	people: readonly P[],
-	r: Pick<ImportedRecipient, 'firstName' | 'lastName'>
-): P | undefined => {
-	const last = normaliseHeader(r.lastName);
-	const first = firstWord(r.firstName);
-	if (!last || !first) return undefined;
-	return people.find(
-		(p) => normaliseHeader(p.lastName) === last && firstWord(p.firstName) === first
-	);
+	households: readonly P[],
+	r: Pick<ImportedRecipient, 'people'>
+): P | undefined =>
+	households.find((h) => r.people.some((a) => h.people.some((b) => sameName(a, b))));
+
+/**
+ * The people to save when an import row updates a household already in the list,
+ * or null to leave them alone. The sheet has at most one person per row, so once a
+ * household has been given several people in the app, the sheet doesn't touch them.
+ * Otherwise blanks in the sheet keep what's there, as for other fields.
+ */
+export const importedPeople = (
+	current: readonly Person[],
+	imported: readonly Person[]
+): Person[] | null => {
+	const [row] = imported;
+	if (!row || current.length > 1) return null;
+	const [now] = current;
+	if (!now) return [row];
+	const merged = { first: row.first || now.first, last: row.last || now.last };
+	return merged.first === now.first && merged.last === now.last ? null : [merged];
 };

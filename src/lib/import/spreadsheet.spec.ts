@@ -5,7 +5,8 @@ import {
 	normaliseZip,
 	parseDelimitedText,
 	parseSheet,
-	possibleDuplicate
+	possibleDuplicate,
+	importedPeople
 } from './spreadsheet.js';
 
 const HEADER = [
@@ -125,29 +126,25 @@ describe('findExisting', () => {
 			id: 'a',
 			envelopeName: 'Junko Kubo',
 			address1: '2004 Farrell Ave',
-			firstName: 'Junko',
-			lastName: 'Kubo'
+			people: [{ first: 'Junko', last: 'Kubo' }]
 		},
 		{
 			id: 'b',
 			envelopeName: 'Lauren Conroy',
 			address1: '',
-			firstName: 'Lauren',
-			lastName: 'Conroy'
+			people: [{ first: 'Lauren', last: 'Conroy' }]
 		},
 		{
 			id: 'c',
 			envelopeName: 'The Chang Family',
 			address1: '1 A St',
-			firstName: 'Daniel',
-			lastName: 'Chang'
+			people: [{ first: 'Daniel', last: 'Chang' }]
 		},
 		{
 			id: 'd',
 			envelopeName: 'The Chang Family',
 			address1: '2 B St',
-			firstName: 'Winston',
-			lastName: 'Chang'
+			people: [{ first: 'Winston', last: 'Chang' }]
 		}
 	];
 	it('matches name and street', () => {
@@ -181,25 +178,23 @@ describe('possibleDuplicate', () => {
 			id: 'a',
 			envelopeName: 'The DiBacco Family',
 			address1: '',
-			firstName: 'Jonathan',
-			lastName: 'DiBacco'
+			people: [{ first: 'Jonathan', last: 'DiBacco' }]
 		},
 		{
 			id: 'b',
 			envelopeName: 'The DiBacco Family',
 			address1: '',
-			firstName: 'Angelica',
-			lastName: 'DiBacco'
+			people: [{ first: 'Angelica', last: 'DiBacco' }]
 		}
 	];
 	it('spots the same household under another name', () => {
 		expect(
-			possibleDuplicate(people, { firstName: 'Jonathan & Sabrina', lastName: 'DiBacco' })?.id
+			possibleDuplicate(people, { people: [{ first: 'Jonathan & Sabrina', last: 'DiBacco' }] })?.id
 		).toBe('a');
 	});
 	it('ignores other people with the same last name', () => {
 		expect(
-			possibleDuplicate(people, { firstName: 'Sabrina', lastName: 'DiBacco' })
+			possibleDuplicate(people, { people: [{ first: 'Sabrina', last: 'DiBacco' }] })
 		).toBeUndefined();
 	});
 });
@@ -218,6 +213,28 @@ describe('Print Round column', () => {
 	});
 	it('still reads numbered rounds', () => {
 		expect(row(2)).toMatchObject({ printRound: 2, handDelivered: false });
+	});
+});
+
+describe('importedPeople', () => {
+	const p = (first: string, last: string) => ({ first, last });
+	it('fills in a household with no one yet', () => {
+		expect(importedPeople([], [p('Ann', 'Lee')])).toEqual([p('Ann', 'Lee')]);
+	});
+	it('updates a single person, keeping names the sheet leaves blank', () => {
+		expect(importedPeople([p('Ann', 'Lee')], [p('Annie', '')])).toEqual([p('Annie', 'Lee')]);
+		expect(importedPeople([p('Ann', 'Lee')], [p('Ann', 'Lee')])).toBeNull();
+	});
+	it('leaves a household with several people alone', () => {
+		expect(
+			importedPeople(
+				[p('Jon', 'DiBacco'), p('Sabrina', 'DiBacco')],
+				[p('Jon & Sabrina', 'DiBacco')]
+			)
+		).toBeNull();
+	});
+	it('does nothing without names in the sheet', () => {
+		expect(importedPeople([p('Ann', 'Lee')], [])).toBeNull();
 	});
 });
 

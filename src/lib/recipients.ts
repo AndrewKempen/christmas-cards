@@ -1,10 +1,9 @@
 import { checkRecipient, normaliseZip, type ImportedRecipient } from '#lib/import/spreadsheet.js';
+import { formatPeople, normalisePeople, serialisePeople } from '#lib/people.js';
 import { normaliseTags, serialiseTags, splitTags } from '#lib/tags.js';
 
 export const RECIPIENT_FIELDS = [
 	'envelopeName',
-	'firstName',
-	'lastName',
 	'address1',
 	'address2',
 	'city',
@@ -13,14 +12,13 @@ export const RECIPIENT_FIELDS = [
 	'country',
 	'email',
 	'phone'
-] as const satisfies readonly (keyof ImportedRecipient)[];
+] as const satisfies readonly Exclude<keyof ImportedRecipient, 'people'>[];
 
 export type RecipientValues = ImportedRecipient & { notes: string; tags: string[] };
 
 export const emptyRecipient = (): RecipientValues => ({
 	envelopeName: '',
-	firstName: '',
-	lastName: '',
+	people: [],
 	address1: '',
 	address2: '',
 	city: '',
@@ -40,9 +38,16 @@ export const readRecipientForm = (form: FormData) => {
 		const raw = form.get(f);
 		values[f] = typeof raw === 'string' ? raw.trim().slice(0, f === 'notes' ? 2000 : 300) : '';
 	}
-	if (!values.envelopeName && (values.firstName || values.lastName)) {
-		values.envelopeName = [values.firstName, values.lastName].filter(Boolean).join(' ');
-	}
+	// One row per person: the Nth first name goes with the Nth last name.
+	const firsts = form.getAll('personFirst');
+	const lasts = form.getAll('personLast');
+	values.people = normalisePeople(
+		Array.from({ length: Math.max(firsts.length, lasts.length) }, (_, i) => ({
+			first: firsts[i],
+			last: lasts[i]
+		}))
+	);
+	if (!values.envelopeName) values.envelopeName = formatPeople(values.people);
 	// A tag typed but not yet added with the button is kept too.
 	values.tags = normaliseTags(
 		form.getAll('tag').flatMap((v) => (typeof v === 'string' ? splitTags(v) : []))
@@ -52,8 +57,9 @@ export const readRecipientForm = (form: FormData) => {
 	return { values, errors, warnings };
 };
 
-/** The form's values as database columns (tags are stored as JSON). */
+/** The form's values as database columns (people and tags are stored as JSON). */
 export const recipientRow = (values: RecipientValues) => ({
 	...values,
+	people: serialisePeople(values.people),
 	tags: serialiseTags(values.tags)
 });

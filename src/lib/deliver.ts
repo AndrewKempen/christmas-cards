@@ -1,12 +1,12 @@
 import { fold } from './list.js';
+import { peopleText, sortLastName, type Person } from './people.js';
 import type { CardStatus } from './server/db/schema.js';
 
 /** Someone as the hand-out page shows them. */
 export type DeliverPerson = {
 	id: string;
 	envelopeName: string;
-	firstName: string;
-	lastName: string;
+	people: Person[];
 	city: string;
 	hasAddress: boolean;
 	status: CardStatus;
@@ -24,10 +24,11 @@ export type DeliverOp =
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Splits a typed name into first and last so it sorts sensibly in the main list.
- * "The Smith Family" and "Smith Family" style names are left whole.
+ * Turns a typed name into one person (first and last) so it sorts sensibly in the main list.
+ * "The Smith Family" and "Smith Family" style names, and couples, are left as no one,
+ * to be filled in on the edit page.
  */
-export const splitName = (name: string) => {
+export const splitName = (name: string): Person[] => {
 	const words = name.trim().split(/\s+/).filter(Boolean);
 	if (
 		words.length < 2 ||
@@ -36,9 +37,9 @@ export const splitName = (name: string) => {
 		name.includes('&') ||
 		/ and /i.test(name)
 	) {
-		return { firstName: '', lastName: '' };
+		return [];
 	}
-	return { firstName: words.slice(0, -1).join(' '), lastName: words.at(-1)! };
+	return [{ first: words.slice(0, -1).join(' '), last: words.at(-1)! }];
 };
 
 const compare = (a: string, b: string) =>
@@ -47,13 +48,13 @@ const compare = (a: string, b: string) =>
 /** Name search: every typed word must appear; names starting with the first word come first. */
 export const searchPeople = (people: DeliverPerson[], search: string): DeliverPerson[] => {
 	const terms = fold(search).split(/\s+/).filter(Boolean);
-	const sortName = (p: DeliverPerson) => p.lastName || p.envelopeName;
+	const sortName = (p: DeliverPerson) => sortLastName(p.people) || p.envelopeName;
 	if (!terms.length) {
 		return [...people].sort((a, b) => compare(sortName(a), sortName(b)));
 	}
 	const scored: { p: DeliverPerson; starts: boolean }[] = [];
 	for (const p of people) {
-		const words = fold([p.envelopeName, p.firstName, p.lastName].join(' '))
+		const words = fold([p.envelopeName, peopleText(p.people)].join(' '))
 			.split(/[\s,&.'-]+/)
 			.filter(Boolean);
 		const haystack = words.join(' ');
@@ -79,7 +80,7 @@ export const applyOp = (people: DeliverPerson[], op: DeliverOp): DeliverPerson[]
 		{
 			id: op.id,
 			envelopeName: op.name,
-			...splitName(op.name),
+			people: splitName(op.name),
 			city: '',
 			hasAddress: false,
 			status: 'hand_delivered',

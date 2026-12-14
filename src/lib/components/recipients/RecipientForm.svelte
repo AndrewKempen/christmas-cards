@@ -5,10 +5,13 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { parseAddress, type ParsedAddress } from '#lib/address-parse.js';
+	import { formatPeople, MAX_PEOPLE, normalisePeople, type Person } from '#lib/people.js';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import XIcon from '@lucide/svelte/icons/x';
 	import type { RecipientValues } from '#lib/recipients.js';
 	import { mergeTags, removeTags, sameTag, splitTags } from '#lib/tags.js';
 	import { cn } from '#lib/utils.js';
-	import { untrack, type Snippet } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
 
 	let {
 		values,
@@ -28,6 +31,22 @@
 	} = $props();
 
 	let saving = $state(false);
+	// Always at least one row, so a single person is as quick to type as before.
+	let people = $state<Person[]>(
+		untrack(() => (values.people?.length ? values.people.map((p) => ({ ...p })) : []))
+	);
+	if (!people.length) people.push({ first: '', last: '' });
+	const envelopeDefault = $derived(formatPeople(normalisePeople(people)));
+	const addPerson = async () => {
+		// Family members usually share a last name, so start with the one above.
+		people.push({ first: '', last: people.at(-1)?.last ?? '' });
+		await tick();
+		input(`personFirst-${people.length - 1}`)?.focus();
+	};
+	const removePerson = (i: number) => {
+		people.splice(i, 1);
+		if (!people.length) people.push({ first: '', last: '' });
+	};
 	let tags = $state<string[]>(untrack(() => [...(values.tags ?? [])]));
 	let newTag = $state('');
 	// Known tags first, then any new ones typed on this form.
@@ -121,17 +140,52 @@
 				placeholder="The Smith Family"
 				autocomplete="off"
 			/>
-			<p class="text-xs text-muted-foreground">Leave blank to use first and last name.</p>
+			<p class="text-xs text-muted-foreground">
+				{envelopeDefault
+					? `Leave blank to use “${envelopeDefault}”.`
+					: 'Leave blank to use the names below.'}
+			</p>
 		</div>
-		<div class="grid grid-cols-2 gap-3">
-			<div class="space-y-1.5">
-				<Label for="firstName">First name</Label>
-				<Input id="firstName" name="firstName" value={values.firstName} autocomplete="off" />
+		<div class="space-y-2" role="group" aria-labelledby="people-label">
+			<div class="grid grid-cols-[1fr_1fr_2.25rem] gap-x-2 text-sm font-medium" id="people-label">
+				<span>First name</span>
+				<span>Last name</span>
+				<span class="sr-only">Remove</span>
 			</div>
-			<div class="space-y-1.5">
-				<Label for="lastName">Last name</Label>
-				<Input id="lastName" name="lastName" value={values.lastName} autocomplete="off" />
-			</div>
+			{#each people as person, i (i)}
+				<div class="grid grid-cols-[1fr_1fr_2.25rem] items-center gap-2">
+					<Input
+						id={`personFirst-${i}`}
+						name="personFirst"
+						bind:value={person.first}
+						aria-label={`First name, person ${i + 1}`}
+						autocomplete="off"
+					/>
+					<Input
+						name="personLast"
+						bind:value={person.last}
+						aria-label={`Last name, person ${i + 1}`}
+						autocomplete="off"
+					/>
+					{#if people.length > 1 || person.first || person.last}
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon"
+							class="size-9"
+							aria-label={`Remove ${[person.first, person.last].filter(Boolean).join(' ') || `person ${i + 1}`}`}
+							onclick={() => removePerson(i)}
+						>
+							<XIcon class="size-4" />
+						</Button>
+					{/if}
+				</div>
+			{/each}
+			{#if people.length < MAX_PEOPLE}
+				<Button type="button" variant="outline" size="sm" onclick={addPerson}>
+					<PlusIcon class="size-4" /> Add person
+				</Button>
+			{/if}
 		</div>
 	</fieldset>
 

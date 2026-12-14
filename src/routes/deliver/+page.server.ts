@@ -1,5 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { card, recipient } from '#lib/server/db/schema.js';
+import { parsePeople } from '#lib/people.js';
 import { seasonFor } from '#lib/season.js';
 import type { DeliverPerson } from '#lib/deliver.js';
 import type { PageServerLoad } from './$types';
@@ -10,8 +11,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		.select({
 			id: recipient.id,
 			envelopeName: recipient.envelopeName,
-			firstName: recipient.firstName,
-			lastName: recipient.lastName,
+			people: recipient.people,
 			city: recipient.city,
 			address1: recipient.address1,
 			status: card.status,
@@ -23,6 +23,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 	const people: DeliverPerson[] = rows.map(({ address1, city, status, printRound, ...r }) => ({
 		...r,
+		people: parsePeople(r.people),
 		city,
 		hasAddress: Boolean(address1 && city),
 		status: status ?? 'pending',

@@ -69,6 +69,26 @@ describe('describeEvent', () => {
 		]);
 	});
 
+	it('records who is in the household', () => {
+		const changes = diffRecipient(
+			{ people: [{ first: 'Jon & Sabrina', last: 'DiBacco' }] },
+			{
+				people: [
+					{ first: 'Jon', last: 'DiBacco' },
+					{ first: 'Sabrina', last: 'DiBacco' }
+				]
+			}
+		);
+		expect(changes).toEqual({
+			people: ['Jon & Sabrina DiBacco', 'Jon DiBacco, Sabrina DiBacco']
+		});
+		const d = describeEvent({ kind: 'changed', source: 'app', changes: changes! });
+		expect(d.title).toBe('Changed name');
+		expect(d.lines).toEqual([
+			{ label: 'People', before: 'Jon & Sabrina DiBacco', after: 'Jon DiBacco, Sabrina DiBacco' }
+		]);
+	});
+
 	it('names everything that changed', () => {
 		const d = describeEvent({
 			kind: 'changed',

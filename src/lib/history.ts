@@ -1,4 +1,5 @@
 import type { CardStatus, EventKind } from '#lib/server/db/schema.js';
+import type { Person } from '#lib/people.js';
 import { formatAddress, statusLabels } from '#lib/season.js';
 
 /** Where a change came from, shown beside each event. */
@@ -32,8 +33,7 @@ export type EventDetail =
 /** The fields whose changes are worth recording, in the order they're shown. */
 export const TRACKED_FIELDS = [
 	'envelopeName',
-	'firstName',
-	'lastName',
+	'people',
 	'address1',
 	'address2',
 	'city',
@@ -47,10 +47,22 @@ export const TRACKED_FIELDS = [
 ] as const;
 export type TrackedField = (typeof TRACKED_FIELDS)[number];
 
-type Comparable = Partial<Record<TrackedField, string | string[] | null | undefined>>;
+type Comparable = Partial<Record<TrackedField, string | string[] | Person[] | null | undefined>>;
 
-const asText = (v: string | string[] | null | undefined) =>
-	Array.isArray(v) ? v.join(', ') : (v ?? '').trim();
+/** People are written out one by one, so splitting "Jon & Ann Lee" into two shows as a change. */
+const asText = (v: string | string[] | Person[] | null | undefined) =>
+	Array.isArray(v)
+		? v
+				.map((x) =>
+					typeof x === 'string'
+						? x
+						: [x.first, x.last]
+								.map((s) => s.trim())
+								.filter(Boolean)
+								.join(' ')
+				)
+				.join(', ')
+		: (v ?? '').trim();
 
 /**
  * What changed between two versions of a recipient. Only fields present in `after`
@@ -90,7 +102,14 @@ export const undoesCard = (
 
 const ADDRESS_FIELDS = ['address1', 'address2', 'city', 'state', 'zip', 'country'] as const;
 export type CurrentAddress = Partial<Record<(typeof ADDRESS_FIELDS)[number], string>>;
-const NAME_FIELDS = ['envelopeName', 'firstName', 'lastName'] as const;
+/** firstName and lastName were replaced by people, but older events still hold them. */
+const NAME_FIELDS = ['envelopeName', 'people', 'firstName', 'lastName'] as const;
+const nameLabels: Record<(typeof NAME_FIELDS)[number], string> = {
+	envelopeName: 'Envelope',
+	people: 'People',
+	firstName: 'First',
+	lastName: 'Last'
+};
 
 const sourceLabels: Record<EventSource, string> = {
 	app: '',
@@ -166,8 +185,7 @@ export const describeEvent = (
 				parts.push('name');
 				for (const f of NAME_FIELDS) {
 					if (!c[f]) continue;
-					const label = { envelopeName: 'Envelope', firstName: 'First', lastName: 'Last' }[f];
-					lines.push({ label, before: c[f][0], after: c[f][1] });
+					lines.push({ label: nameLabels[f], before: c[f][0], after: c[f][1] });
 				}
 			}
 			if (ADDRESS_FIELDS.some((f) => c[f])) {
