@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	realName,
 	defaultQuery,
 	filterRecipients,
 	queryFromParams,
@@ -114,5 +115,25 @@ describe('query params', () => {
 		expect(queryFromParams(queryToParams(q))).toEqual(q);
 		expect(queryToParams(defaultQuery).toString()).toBe('');
 		expect(queryFromParams(new URLSearchParams('status=bogus&sort=nope'))).toEqual(defaultQuery);
+	});
+});
+
+describe('realName', () => {
+	const r = (envelopeName: string, firstName: string, lastName: string) =>
+		realName({ envelopeName, firstName, lastName });
+	it('names the person behind a family name', () => {
+		expect(r('The DiBacco Family', 'Angelica', 'DiBacco')).toBe('Angelica DiBacco');
+		expect(r('The Miura Family', 'Todd, Kristie, Brittany', 'Miura')).toBe(
+			'Todd, Kristie, Brittany Miura'
+		);
+	});
+	it('stays empty when the envelope already says who it is', () => {
+		expect(r('Jonathan & Sabrina DiBacco', 'Jonathan', 'DiBacco')).toBe('');
+		expect(r('Kim and Jennifer Kira', 'Kim and Jennifer', 'Kira')).toBe('');
+		expect(r('José Núñez', 'jose', 'Nunez')).toBe('');
+		expect(r('Schoen Family', 'Schoen', 'Family')).toBe('');
+	});
+	it('stays empty without a first name', () => {
+		expect(r('The Smiths', '', 'Smith')).toBe('');
 	});
 });

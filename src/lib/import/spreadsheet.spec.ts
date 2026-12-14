@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { matchKey, normaliseZip, parseDelimitedText, parseSheet } from './spreadsheet.js';
+import {
+	findExisting,
+	matchKey,
+	normaliseZip,
+	parseDelimitedText,
+	parseSheet,
+	possibleDuplicate
+} from './spreadsheet.js';
 
 const HEADER = [
 	'Print Round',
@@ -109,5 +116,90 @@ describe('matchKey', () => {
 		expect(matchKey({ envelopeName: 'The Smiths', address1: '1 Main St.' })).toBe(
 			matchKey({ envelopeName: 'the smiths', address1: '1 main st' })
 		);
+	});
+});
+
+describe('findExisting', () => {
+	const people = [
+		{
+			id: 'a',
+			envelopeName: 'Junko Kubo',
+			address1: '2004 Farrell Ave',
+			firstName: 'Junko',
+			lastName: 'Kubo'
+		},
+		{
+			id: 'b',
+			envelopeName: 'Lauren Conroy',
+			address1: '',
+			firstName: 'Lauren',
+			lastName: 'Conroy'
+		},
+		{
+			id: 'c',
+			envelopeName: 'The Chang Family',
+			address1: '1 A St',
+			firstName: 'Daniel',
+			lastName: 'Chang'
+		},
+		{
+			id: 'd',
+			envelopeName: 'The Chang Family',
+			address1: '2 B St',
+			firstName: 'Winston',
+			lastName: 'Chang'
+		}
+	];
+	it('matches name and street', () => {
+		expect(
+			findExisting(people, { envelopeName: 'the chang family', address1: '2 B St.' })?.id
+		).toBe('d');
+	});
+	it('matches by name when the row has no street', () => {
+		expect(findExisting(people, { envelopeName: 'Junko Kubo', address1: '' })?.id).toBe('a');
+	});
+	it('matches by name when the person has no street yet', () => {
+		expect(findExisting(people, { envelopeName: 'Lauren Conroy', address1: '9 C St' })?.id).toBe(
+			'b'
+		);
+	});
+	it('does not guess between people sharing a name', () => {
+		expect(
+			findExisting(people, { envelopeName: 'The Chang Family', address1: '' })
+		).toBeUndefined();
+	});
+	it('treats a different street as a different household', () => {
+		expect(
+			findExisting(people, { envelopeName: 'Junko Kubo', address1: '5 D St' })
+		).toBeUndefined();
+	});
+});
+
+describe('possibleDuplicate', () => {
+	const people = [
+		{
+			id: 'a',
+			envelopeName: 'The DiBacco Family',
+			address1: '',
+			firstName: 'Jonathan',
+			lastName: 'DiBacco'
+		},
+		{
+			id: 'b',
+			envelopeName: 'The DiBacco Family',
+			address1: '',
+			firstName: 'Angelica',
+			lastName: 'DiBacco'
+		}
+	];
+	it('spots the same household under another name', () => {
+		expect(
+			possibleDuplicate(people, { firstName: 'Jonathan & Sabrina', lastName: 'DiBacco' })?.id
+		).toBe('a');
+	});
+	it('ignores other people with the same last name', () => {
+		expect(
+			possibleDuplicate(people, { firstName: 'Sabrina', lastName: 'DiBacco' })
+		).toBeUndefined();
 	});
 });

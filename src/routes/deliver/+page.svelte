@@ -17,6 +17,7 @@
 		type DeliverOp,
 		type DeliverPerson
 	} from '#lib/deliver.js';
+	import { realName } from '#lib/list.js';
 	import { statusLabels } from '#lib/season.js';
 	import { cn } from '#lib/utils.js';
 	import type { CardStatus } from '#lib/server/db/schema.js';
@@ -355,7 +356,14 @@
 					)}
 				>
 					<span class="min-w-0 flex-1">
-						<span class="block truncate text-lg font-medium">{p.envelopeName}</span>
+						<span class="block text-lg leading-snug font-medium break-words">
+							{p.envelopeName}
+							{#if realName(p)}
+								<span class="text-base font-normal whitespace-nowrap text-muted-foreground">
+									({realName(p)})
+								</span>
+							{/if}
+						</span>
 						<span class="block truncate text-sm">
 							{#if unsaved}
 								<span class={problem ? 'text-amber-700' : 'text-muted-foreground'}>

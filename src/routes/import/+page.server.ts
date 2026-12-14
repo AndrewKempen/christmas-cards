@@ -4,7 +4,8 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import { card, recipient } from '#lib/server/db/schema.js';
 import {
 	checkRecipient,
-	matchKey,
+	findExisting,
+	type ExistingPerson,
 	normaliseZip,
 	type ImportedRecipient
 } from '#lib/import/spreadsheet.js';
@@ -28,10 +29,16 @@ const FIELDS = [
 const MAX_ROWS = 2000;
 
 export const load: PageServerLoad = async ({ locals }) => {
-	const existing = await locals.db
-		.select({ envelopeName: recipient.envelopeName, address1: recipient.address1 })
+	const existing: ExistingPerson[] = await locals.db
+		.select({
+			id: recipient.id,
+			envelopeName: recipient.envelopeName,
+			address1: recipient.address1,
+			firstName: recipient.firstName,
+			lastName: recipient.lastName
+		})
 		.from(recipient);
-	return { existingKeys: existing.map(matchKey) };
+	return { existing };
 };
 
 type IncomingRow = { recipient: ImportedRecipient; printRound: number | null; tags: string[] };
@@ -76,7 +83,7 @@ export const actions: Actions = {
 		const valid = rows.filter((r) => checkRecipient(r.recipient).errors.length === 0);
 
 		const existing = await locals.db.select().from(recipient);
-		const byKey = new Map(existing.map((r) => [matchKey(r), r.id]));
+		const people: ExistingPerson[] = [...existing];
 		// Tags are added to what's there, never removed, so tags set in the app survive.
 		const tagsById = new Map(existing.map((r) => [r.id, parseTags(r.tags)]));
 
@@ -89,8 +96,7 @@ export const actions: Actions = {
 		let notFound = 0;
 
 		for (const row of valid) {
-			const key = matchKey(row.recipient);
-			let id = byKey.get(key);
+			let id = findExisting(people, row.recipient)?.id;
 			if (id) {
 				// Only overwrite fields the spreadsheet actually has a value for,
 				// so edits made in the app aren't wiped by blanks in an old sheet.
@@ -115,7 +121,7 @@ export const actions: Actions = {
 				continue;
 			} else {
 				id = crypto.randomUUID();
-				byKey.set(key, id);
+				people.push({ id, ...row.recipient });
 				tagsById.set(id, row.tags);
 				statements.push(
 					locals.db

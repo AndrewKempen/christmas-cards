@@ -57,6 +57,26 @@ export const fold = (s: string) =>
 		.replace(/\p{Diacritic}/gu, '')
 		.toLowerCase();
 
+/**
+ * The person's own name, for showing beside an envelope name that doesn't include it,
+ * so "The DiBacco Family" reads "The DiBacco Family (Angelica DiBacco)".
+ * Empty when the envelope name already says who it is.
+ */
+export const realName = (r: { envelopeName: string; firstName: string; lastName: string }) => {
+	const full = [r.firstName, r.lastName]
+		.map((s) => s.trim())
+		.filter(Boolean)
+		.join(' ');
+	if (!r.firstName.trim()) return '';
+	const words = (s: string) =>
+		fold(s)
+			.split(/[^\p{L}\p{N}]+/u)
+			.filter(Boolean);
+	const envelope = new Set(words(r.envelopeName));
+	const first = words(r.firstName)[0];
+	return first && envelope.has(first) ? '' : full;
+};
+
 export const hasAddress = (r: Pick<ListRecipient, 'address1' | 'city'>) =>
 	Boolean(r.address1 && r.city);
 
