@@ -26,7 +26,9 @@
 	let parsed = $state<ParsedImport | null>(null);
 	let readError = $state('');
 	let pasted = $state('');
-	let roundYear = $state('');
+	// Starts on this year so H and round numbers aren't silently skipped.
+	// svelte-ignore state_referenced_locally
+	let roundYear = $state(String(data.season));
 	let showOnly = $state<'all' | 'issues'>('all');
 	let submitting = $state(false);
 	let onlyExisting = $state(false);
