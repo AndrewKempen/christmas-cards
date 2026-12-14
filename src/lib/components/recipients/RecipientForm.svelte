@@ -4,6 +4,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import { parseAddress, type ParsedAddress } from '#lib/address-parse.js';
 	import type { RecipientValues } from '#lib/recipients.js';
 	import { mergeTags, removeTags, sameTag, splitTags } from '#lib/tags.js';
 	import { cn } from '#lib/utils.js';
@@ -35,6 +36,48 @@
 	const hasTag = (tag: string) => tags.some((t) => sameTag(t, tag));
 	const toggleTag = (tag: string) =>
 		(tags = hasTag(tag) ? removeTags(tags, [tag]) : mergeTags(tags, [tag]));
+	// The address inputs aren't bound to state, so read and fill them through the form.
+	let formEl = $state<HTMLFormElement>();
+	let splitUndo = $state<ParsedAddress | null>(null);
+	const input = (name: string) => formEl?.elements.namedItem(name) as HTMLInputElement | null;
+	const addressNames = ['address1', 'address2', 'city', 'state', 'zip', 'country'] as const;
+	const setAddress = (a: ParsedAddress) => {
+		for (const f of addressNames) {
+			const el = input(f);
+			if (el) el.value = a[f];
+		}
+	};
+	// A single-line input drops the line breaks from a pasted address, which would run
+	// "123 Main St" into "Springfield". Keep them apart with commas instead.
+	const pasteStreet = (e: ClipboardEvent) => {
+		const text = e.clipboardData?.getData('text/plain') ?? '';
+		if (!/[\r\n]/.test(text.trim())) return;
+		e.preventDefault();
+		const el = e.currentTarget as HTMLInputElement;
+		const joined = text
+			.split(/\r?\n/)
+			.map((l) => l.trim())
+			.filter(Boolean)
+			.join(', ');
+		el.setRangeText(joined, el.selectionStart ?? 0, el.selectionEnd ?? 0, 'end');
+	};
+	// A whole address in the street field gets split into the fields below it.
+	const splitStreet = (e: FocusEvent) => {
+		const parsed = parseAddress((e.currentTarget as HTMLInputElement).value);
+		if (!parsed) return;
+		splitUndo = Object.fromEntries(
+			addressNames.map((f) => [
+				f,
+				f === 'address1' ? (e.currentTarget as HTMLInputElement).value : (input(f)?.value ?? '')
+			])
+		) as ParsedAddress;
+		setAddress(parsed);
+	};
+	const undoSplit = () => {
+		if (splitUndo) setAddress(splitUndo);
+		splitUndo = null;
+	};
+
 	const addTyped = () => {
 		const typed = splitTags(newTag);
 		if (!typed.length) return;
@@ -48,6 +91,7 @@
 </script>
 
 <form
+	bind:this={formEl}
 	method="POST"
 	action="?/save"
 	class="space-y-5"
@@ -95,7 +139,27 @@
 		<legend class="mb-2 text-sm font-medium">Mailing address</legend>
 		<div class="space-y-1.5">
 			<Label for="address1">Street address</Label>
-			<Input id="address1" name="address1" value={values.address1} autocomplete="off" />
+			<Input
+				id="address1"
+				name="address1"
+				value={values.address1}
+				autocomplete="off"
+				onpaste={pasteStreet}
+				onblur={splitStreet}
+				oninput={() => (splitUndo = null)}
+			/>
+			{#if splitUndo}
+				<p class="text-xs text-muted-foreground" role="status">
+					Split the pasted address into the fields below.
+					<button type="button" class="underline underline-offset-2" onclick={undoSplit}>
+						Undo
+					</button>
+				</p>
+			{:else}
+				<p class="text-xs text-muted-foreground">
+					Tip: paste a whole address here and it will be split up for you.
+				</p>
+			{/if}
 		</div>
 		<div class="space-y-1.5">
 			<Label for="address2">Apartment, unit, etc.</Label>
