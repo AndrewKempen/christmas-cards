@@ -1,5 +1,6 @@
 <script lang="ts">
 	import CameraIcon from '@lucide/svelte/icons/camera';
+	import ImageIcon from '@lucide/svelte/icons/image';
 	import LoaderIcon from '@lucide/svelte/icons/loader-circle';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -25,7 +26,10 @@
 		applyLabel?: string;
 	} = $props();
 
-	let input: HTMLInputElement | undefined = $state();
+	/** Opens the back camera on phones (capture is ignored on desktop, where it's a file picker). */
+	let camera: HTMLInputElement | undefined = $state();
+	/** Picks a photo already in the library. */
+	let library: HTMLInputElement | undefined = $state();
 	let status: 'idle' | 'reading' | 'review' | 'applying' = $state('idle');
 	let message = $state('');
 	let found: FoundAddress[] = $state([]);
@@ -100,6 +104,12 @@
 		}
 	};
 
+	const onpick = (e: Event & { currentTarget: HTMLInputElement }) => {
+		const file = e.currentTarget.files?.[0];
+		e.currentTarget.value = '';
+		if (file) void read(file);
+	};
+
 	const cancel = () => {
 		status = 'idle';
 		rows = [];
@@ -109,31 +119,36 @@
 
 <div class="space-y-3">
 	<input
-		bind:this={input}
+		bind:this={camera}
 		type="file"
 		accept="image/*"
+		capture="environment"
 		class="hidden"
-		onchange={(e) => {
-			const file = e.currentTarget.files?.[0];
-			e.currentTarget.value = '';
-			if (file) void read(file);
-		}}
+		onchange={onpick}
 	/>
+	<input bind:this={library} type="file" accept="image/*" class="hidden" onchange={onpick} />
 
 	{#if status !== 'review' && status !== 'applying'}
-		<Button
-			type="button"
-			variant="outline"
-			class="w-full sm:w-auto"
-			disabled={status === 'reading'}
-			onclick={() => input?.click()}
-		>
-			{#if status === 'reading'}
-				<LoaderIcon class="animate-spin" /> Reading address…
-			{:else}
-				<CameraIcon /> Address from a photo
+		<div class="flex flex-wrap gap-2">
+			<Button
+				type="button"
+				variant="outline"
+				class="flex-1 sm:flex-none"
+				disabled={status === 'reading'}
+				onclick={() => camera?.click()}
+			>
+				{#if status === 'reading'}
+					<LoaderIcon class="animate-spin" /> Reading address…
+				{:else}
+					<CameraIcon /> Address from a photo
+				{/if}
+			</Button>
+			{#if status !== 'reading'}
+				<Button type="button" variant="ghost" onclick={() => library?.click()}>
+					<ImageIcon /> Choose existing
+				</Button>
 			{/if}
-		</Button>
+		</div>
 		{#if message}
 			<p class="text-sm text-muted-foreground" role="status">{message}</p>
 		{/if}
@@ -223,8 +238,11 @@
 						{status === 'applying' ? 'Saving…' : `${applyLabel} (${tickedCount})`}
 					</Button>
 				{/if}
-				<Button type="button" variant="outline" onclick={() => input?.click()}>
-					Another photo
+				<Button type="button" variant="outline" onclick={() => camera?.click()}>
+					<CameraIcon /> Another photo
+				</Button>
+				<Button type="button" variant="ghost" onclick={() => library?.click()}>
+					<ImageIcon /> Choose existing
 				</Button>
 				<Button type="button" variant="ghost" onclick={cancel}>
 					{changedRows.length ? 'Cancel' : 'Close'}
