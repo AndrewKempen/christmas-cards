@@ -88,6 +88,29 @@ const safeText = (font: Font, text: string) => {
 	return out;
 };
 
+type Line = { font: Font; size: number; width: number };
+
+/**
+ * Size of the recipient block: its widest line, and its height from the top of the
+ * first line's glyphs to the bottom of the last line's descenders. `ascent` is how far
+ * the first baseline sits below the top.
+ */
+export const recipientBlock = (lines: Line[], lineGap: number) => {
+	if (!lines.length) return { width: 0, height: 0, ascent: 0 };
+	const first = lines[0];
+	const last = lines[lines.length - 1];
+	const ascent = first.font.pdf.heightAtSize(first.size, { descender: false });
+	const descent =
+		last.font.pdf.heightAtSize(last.size) -
+		last.font.pdf.heightAtSize(last.size, { descender: false });
+	const baselines = lines.slice(1).reduce((h, l) => h + l.size * lineGap, 0);
+	return {
+		width: Math.max(...lines.map((l) => l.width)),
+		height: ascent + baselines + descent,
+		ascent
+	};
+};
+
 /**
  * Builds one landscape page per envelope at the envelope's exact size, so it prints
  * correctly at "Actual size" with no scaling.
@@ -131,24 +154,23 @@ export const buildEnvelopePdf = async (
 			y -= returnSize * lineGap;
 		}
 
-		// Recipient: name in the name font, then the address. Left-aligned block,
-		// centred on the envelope and a touch below the middle.
+		// Recipient: name in the name font, then the address. The lines stay
+		// left-aligned with each other, and the block's bounding box (widest line,
+		// top of the name to the bottom of the last line) sits at the envelope's centre.
 		const lines = envelopeLines(r).map((text, i) => {
 			const font = i === 0 ? nameFont : addressFont;
 			const size = i === 0 ? settings.nameSize : settings.addressSize;
 			const safe = safeText(font, text);
 			return { text: safe, font, size, width: font.pdf.widthOfTextAtSize(safe, size) };
 		});
-		const blockWidth = Math.max(...lines.map((l) => l.width));
-		const blockHeight = lines.reduce((h, l, i) => h + (i ? l.size * lineGap : l.size), 0);
-		const x = Math.min(
-			Math.max(W * 0.36, (W - blockWidth) / 2 + 0.25 * PT_PER_IN),
-			Math.max(W - 0.375 * PT_PER_IN - blockWidth, W * 0.25)
-		);
-		y = H * 0.45 + blockHeight / 2 + dy;
+		const block = recipientBlock(lines, lineGap);
+		const margin = 0.375 * PT_PER_IN;
+		const x = Math.max(margin, (W - block.width) / 2);
+		const top = (H + block.height) / 2;
+		let baseline = top - block.ascent;
 		lines.forEach((l, i) => {
-			y -= i === 0 ? l.size : l.size * lineGap;
-			page.drawText(l.text, { x: x + dx, y, size: l.size, font: l.font.pdf });
+			if (i) baseline -= l.size * lineGap;
+			page.drawText(l.text, { x: x + dx, y: baseline + dy, size: l.size, font: l.font.pdf });
 		});
 	}
 
