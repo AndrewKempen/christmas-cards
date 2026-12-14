@@ -57,6 +57,8 @@ export type ImportRow = {
 	sourceRow: number;
 	recipient: ImportedRecipient;
 	printRound: number | null;
+	/** An "H" in the Print Round column: the card was handed out, not mailed. */
+	handDelivered: boolean;
 	/** From a Relation or Tags column; several can be separated with commas. */
 	tags: string[];
 	/** Problems that mean the row can't be imported as-is. */
@@ -90,8 +92,12 @@ export const normaliseZip = (zip: string, country: string): string => {
 	return zip;
 };
 
-export const parseRound = (raw: string): { value: number | null; error?: string } => {
+export const parseRound = (
+	raw: string
+): { value: number | null; handDelivered?: boolean; error?: string } => {
 	if (!raw) return { value: null };
+	if (/^h(and)?[\s-]*(d(elivered)?)?$/i.test(raw.trim()))
+		return { value: null, handDelivered: true };
 	const n = Number(raw.replace(/^round\s*/i, ''));
 	if (!Number.isInteger(n) || n < 1)
 		return { value: null, error: `Print round "${raw}" isn't a whole number` };
@@ -173,6 +179,7 @@ export const parseSheet = (sheet: Cell[][]): ParsedImport => {
 			sourceRow: headerIndex + offset + 2,
 			recipient,
 			printRound: round.value,
+			handDelivered: Boolean(round.handDelivered),
 			tags: splitTags(get(row, 'tags')),
 			errors: checked.errors,
 			warnings: [...warnings, ...checked.warnings, ...(round.error ? [round.error] : [])]
