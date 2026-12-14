@@ -90,6 +90,13 @@ const safeText = (font: Font, text: string) => {
 
 type Line = { font: Font; size: number; width: number };
 
+/** Extra space between the name and the address, as a fraction of the address size. */
+export const NAME_GAP = 0.5;
+
+/** Baseline-to-baseline distance from the line before line `i` (i ≥ 1) down to it. */
+const lineStep = (l: { size: number }, i: number, lineGap: number) =>
+	l.size * lineGap + (i === 1 ? l.size * NAME_GAP : 0);
+
 /**
  * Size of the recipient block: its widest line, and its height from the top of the
  * first line's glyphs to the bottom of the last line's descenders. `ascent` is how far
@@ -103,7 +110,7 @@ export const recipientBlock = (lines: Line[], lineGap: number) => {
 	const descent =
 		last.font.pdf.heightAtSize(last.size) -
 		last.font.pdf.heightAtSize(last.size, { descender: false });
-	const baselines = lines.slice(1).reduce((h, l) => h + l.size * lineGap, 0);
+	const baselines = lines.reduce((h, l, i) => (i ? h + lineStep(l, i, lineGap) : h), 0);
 	return {
 		width: Math.max(...lines.map((l) => l.width)),
 		height: ascent + baselines + descent,
@@ -169,7 +176,7 @@ export const buildEnvelopePdf = async (
 		const top = (H + block.height) / 2;
 		let baseline = top - block.ascent;
 		lines.forEach((l, i) => {
-			if (i) baseline -= l.size * lineGap;
+			if (i) baseline -= lineStep(l, i, lineGap);
 			page.drawText(l.text, { x: x + dx, y: baseline + dy, size: l.size, font: l.font.pdf });
 		});
 	}
