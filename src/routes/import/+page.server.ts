@@ -44,7 +44,12 @@ export const load: PageServerLoad = async ({ locals }) => {
 	return { existing };
 };
 
-type IncomingRow = { recipient: ImportedRecipient; printRound: number | null; tags: string[] };
+type IncomingRow = {
+	recipient: ImportedRecipient;
+	printRound: number | null;
+	handDelivered: boolean;
+	tags: string[];
+};
 
 const clean = (value: unknown): IncomingRow | null => {
 	if (!value || typeof value !== 'object') return null;
@@ -57,6 +62,7 @@ const clean = (value: unknown): IncomingRow | null => {
 	return {
 		recipient: out,
 		printRound: typeof round === 'number' && Number.isInteger(round) && round > 0 ? round : null,
+		handDelivered: v.handDelivered === true,
 		tags: Array.isArray(v.tags) ? normaliseTags(v.tags) : []
 	};
 };
@@ -104,6 +110,7 @@ export const actions: Actions = {
 		let created = 0;
 		let updated = 0;
 		let rounds = 0;
+		let handed = 0;
 		let tagged = 0;
 		let notFound = 0;
 
@@ -165,21 +172,22 @@ export const actions: Actions = {
 				if (row.tags.length) tagged++;
 			}
 
-			if (roundYear && row.printRound) {
+			const status = row.handDelivered ? 'hand_delivered' : row.printRound ? 'mailed' : null;
+			if (roundYear && status) {
 				statements.push(
 					locals.db
 						.insert(card)
 						.values({
 							recipientId: id,
 							year: roundYear,
-							status: 'mailed',
+							status,
 							printRound: row.printRound,
 							updatedBy: by
 						})
 						.onConflictDoUpdate({
 							target: [card.recipientId, card.year],
 							set: {
-								status: 'mailed',
+								status,
 								printRound: row.printRound,
 								updatedBy: by,
 								updatedAt: sql`(unixepoch())`
@@ -189,9 +197,10 @@ export const actions: Actions = {
 				moves.push({
 					recipientId: id,
 					from: cardsBefore.get(id) ?? { status: 'pending', round: null },
-					to: { status: 'mailed', round: row.printRound }
+					to: { status, round: row.printRound }
 				});
-				rounds++;
+				if (row.handDelivered) handed++;
+				else rounds++;
 			}
 		}
 		if (roundYear && moves.length) {
@@ -214,6 +223,7 @@ export const actions: Actions = {
 			created,
 			updated,
 			rounds,
+			handed,
 			roundYear,
 			tagged,
 			notFound,

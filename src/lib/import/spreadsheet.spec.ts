@@ -203,3 +203,20 @@ describe('possibleDuplicate', () => {
 		).toBeUndefined();
 	});
 });
+
+describe('Print Round column', () => {
+	const row = (round: string | number) =>
+		parseSheet([HEADER, [round, 'Jane', 'Smith', 'Jane Smith', '', '', '', '', '', '', '', '']])
+			.rows[0];
+	it('reads an H as hand delivered', () => {
+		for (const h of ['H', 'h', ' H ', 'HD', 'Hand delivered']) {
+			const r = row(h);
+			expect(r.handDelivered).toBe(true);
+			expect(r.printRound).toBeNull();
+			expect(r.warnings.some((w) => w.includes('whole number'))).toBe(false);
+		}
+	});
+	it('still reads numbered rounds', () => {
+		expect(row(2)).toMatchObject({ printRound: 2, handDelivered: false });
+	});
+});

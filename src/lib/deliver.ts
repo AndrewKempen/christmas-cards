@@ -25,11 +25,17 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 /**
  * Splits a typed name into first and last so it sorts sensibly in the main list.
- * "The Smith Family" style names are left whole.
+ * "The Smith Family" and "Smith Family" style names are left whole.
  */
 export const splitName = (name: string) => {
 	const words = name.trim().split(/\s+/).filter(Boolean);
-	if (words.length < 2 || /^the$/i.test(words[0]) || name.includes('&') || / and /i.test(name)) {
+	if (
+		words.length < 2 ||
+		/^the$/i.test(words[0]) ||
+		/^(family|household|house)$/i.test(words.at(-1)!) ||
+		name.includes('&') ||
+		/ and /i.test(name)
+	) {
 		return { firstName: '', lastName: '' };
 	}
 	return { firstName: words.slice(0, -1).join(' '), lastName: words.at(-1)! };
