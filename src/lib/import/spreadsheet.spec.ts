@@ -237,3 +237,29 @@ describe('importedPeople', () => {
 		expect(importedPeople([p('Ann', 'Lee')], [])).toBeNull();
 	});
 });
+
+describe('Print Round column without its header', () => {
+	it('finds a blank-headed column of H and round numbers', () => {
+		const header = ['', ...HEADER.slice(1)];
+		const r = parseSheet([
+			header,
+			['H', 'Jane', 'Smith', 'Jane Smith', '', '', '', '', '', '', '', ''],
+			[2, 'Bob', 'Jones', 'Bob Jones', '', '', '', '', '', '', '', ''],
+			['', 'Al', 'Lee', 'Al Lee', '', '', '', '', '', '', '', '']
+		]);
+		expect(r.rows.map((x) => [x.handDelivered, x.printRound])).toEqual([
+			[true, null],
+			[false, 2],
+			[false, null]
+		]);
+	});
+	it('finds it under an unrecognised header', () => {
+		const header = ['Delivered?', ...HEADER.slice(1)];
+		const r = parseSheet([
+			header,
+			['h', 'Jane', 'Smith', 'Jane Smith', '', '', '', '', '', '', '', '']
+		]);
+		expect(r.rows[0].handDelivered).toBe(true);
+		expect(r.unmappedHeaders).not.toContain('Delivered?');
+	});
+});

@@ -144,6 +144,28 @@ export const parseSheet = (sheet: Cell[][]): ParsedImport => {
 		} else unmappedHeaders.push(header);
 	});
 
+	// The family sheet's first column holds round numbers and H (hand delivered), and its header
+	// may be blank or something else. Use any unmapped column whose values all look like that.
+	if (columnFor.printRound === undefined) {
+		const body = sheet.slice(headerIndex + 1);
+		const width = Math.max(headers.length, ...body.map((r) => r.length));
+		for (let i = 0; i < width; i++) {
+			if (Object.values(columnFor).includes(i)) continue;
+			const values = body.map((r) => cellToString(r[i])).filter(Boolean);
+			const looksLikeRounds =
+				values.length > 0 &&
+				values.some((v) => parseRound(v).handDelivered) &&
+				values.every((v) => !parseRound(v).error);
+			if (looksLikeRounds) {
+				columnFor.printRound = i;
+				mapping.printRound = headers[i] || `Column ${i + 1}`;
+				const at = unmappedHeaders.indexOf(headers[i]);
+				if (at !== -1) unmappedHeaders.splice(at, 1);
+				break;
+			}
+		}
+	}
+
 	const get = (row: Cell[], f: ImportField) =>
 		columnFor[f] === undefined ? '' : cellToString(row[columnFor[f]]);
 
