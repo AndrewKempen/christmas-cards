@@ -229,9 +229,9 @@
 							envelope to check the position and which way to feed it.
 						</li>
 						<li>
-							Smearing or scuffs: turn on <strong>Thick Paper</strong> on the printer (Settings → Printer
-							Settings), or tick "Thick Paper and Envelopes" in the driver's extended settings. It prints
-							slower but lifts the head off the envelope. Turn it off again for photos.
+							Smearing or scuffs: turn on <strong>Thick Paper</strong> on the printer (Settings → General
+							Settings → Printer Settings), or tick "Thick Paper and Envelopes" in the driver's extended
+							settings. It prints slower but lifts the head off the envelope. Turn it off again for photos.
 						</li>
 						<li>
 							Set the paper type to <strong>Envelope</strong> and quality to Standard, not High, so less
