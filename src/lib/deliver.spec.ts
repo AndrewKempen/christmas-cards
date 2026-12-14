@@ -26,6 +26,9 @@ const person = (over: Partial<DeliverPerson>): DeliverPerson => ({
 });
 
 describe('splitName', () => {
+	it('leaves a family name whole', () => {
+		expect(splitName('Schoen Family')).toEqual({ firstName: '', lastName: '' });
+	});
 	it('splits a simple name', () => {
 		expect(splitName('Mary Ann Jones')).toEqual({ firstName: 'Mary Ann', lastName: 'Jones' });
 	});

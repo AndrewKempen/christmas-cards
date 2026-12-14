@@ -51,7 +51,7 @@
 	const visible = $derived(
 		showOnly === 'issues' ? rows.filter((r) => r.errors.length || r.warnings.length) : rows
 	);
-	const hasRounds = $derived(rows.some((r) => r.printRound !== null));
+	const hasRounds = $derived(rows.some((r) => r.printRound !== null || r.handDelivered));
 	const hasTags = $derived(rows.some((r) => r.tags.length > 0));
 	const counts = $derived({
 		new: importable.filter((r) => !r.isUpdate).length,
@@ -108,6 +108,7 @@
 					? `, skipped ${form.skipped} with problems`
 					: ''}.
 				{#if form.rounds}Recorded {form.rounds} print rounds for {form.roundYear}.{/if}
+				{#if form.handed}Marked {form.handed} hand delivered for {form.roundYear}.{/if}
 				{#if form.tagged}Added tags to {form.tagged}
 					{form.tagged === 1 ? 'person' : 'people'}.{/if}
 				{#if form.notFound}{form.notFound}
@@ -193,16 +194,21 @@
 						type="hidden"
 						name="rows"
 						value={JSON.stringify(
-							importable.map(({ recipient, printRound, tags }) => ({ recipient, printRound, tags }))
+							importable.map(({ recipient, printRound, handDelivered, tags }) => ({
+								recipient,
+								printRound,
+								handDelivered,
+								tags
+							}))
 						)}
 					/>
 					{#if hasRounds}
 						<div class="space-y-1">
 							<Label for="roundYear">Print Round column</Label>
 							<NativeSelect id="roundYear" name="roundYear" bind:value={roundYear}>
-								<NativeSelectOption value="">Don't import rounds</NativeSelectOption>
+								<NativeSelectOption value="">Don't import rounds or H</NativeSelectOption>
 								{#each yearOptions as y (y)}
-									<NativeSelectOption value={String(y)}>Mailed in {y}</NativeSelectOption>
+									<NativeSelectOption value={String(y)}>Cards for {y}</NativeSelectOption>
 								{/each}
 							</NativeSelect>
 						</div>
@@ -256,6 +262,8 @@
 									{/if}
 									{#if row.printRound}
 										<Badge variant="secondary" class="ml-1">Round {row.printRound}</Badge>
+									{:else if row.handDelivered}
+										<Badge variant="secondary" class="ml-1">Hand delivered</Badge>
 									{/if}
 									{#each row.tags as t (t)}
 										<Badge variant="secondary" class="ml-1">{t}</Badge>
