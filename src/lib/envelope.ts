@@ -154,6 +154,7 @@ export const buildEnvelopePdf = async (
 	const { width, height } = envelopeDimensions(settings);
 	const W = width * PT_PER_IN;
 	const H = height * PT_PER_IN;
+	const flap = settings.flapOpen ? settings.flapHeight * PT_PER_IN : 0;
 	const dx = settings.nudgeX * PT_PER_MM;
 	const dy = settings.nudgeY * PT_PER_MM;
 	const lineGap = 1.25;
@@ -162,7 +163,9 @@ export const buildEnvelopePdf = async (
 	const returnLines = settings.returnAddress.split('\n').filter(Boolean);
 
 	for (const r of recipients) {
-		const page = doc.addPage([W, H]);
+		// With the flap open the page is taller; the flap sits above the envelope's top
+		// edge, so everything below is drawn exactly as on a closed envelope.
+		const page = doc.addPage([W, H + flap]);
 
 		// Return address: top-left, with the same 3/8" margin to the left edge and
 		// to the top of the capital letters on the first line.

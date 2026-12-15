@@ -7,7 +7,14 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import { envelopeSizes, fonts } from '#lib/settings.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import {
+		envelopeDimensions,
+		envelopeSizes,
+		fonts,
+		formatInches,
+		parseInches
+	} from '#lib/settings.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -20,6 +27,15 @@
 		}))
 	);
 	let saving = $state(false);
+	let flapOpen = $state(untrack(() => data.settings.flapOpen));
+	let flapText = $state(untrack(() => formatInches(data.settings.flapHeight)));
+	// Shown as a check on what was typed; the saved size is what prints.
+	const openHeight = $derived.by(() => {
+		const flap = Number(parseInches(flapText));
+		return Number.isFinite(flap) && flap > 0
+			? formatInches(envelopeDimensions(data.settings).height + flap)
+			: '';
+	});
 </script>
 
 <h1 class="mb-4 text-xl font-semibold">Envelope settings</h1>
@@ -91,6 +107,34 @@
 				<input type="hidden" name="customWidth" value={data.settings.customWidth} />
 				<input type="hidden" name="customHeight" value={data.settings.customHeight} />
 			{/if}
+			<div class="space-y-2 rounded-lg border p-3">
+				<label class="flex items-center gap-2 text-sm font-medium">
+					<Checkbox name="flapOpen" bind:checked={flapOpen} />
+					Print with the flap open
+				</label>
+				<p class="text-xs text-muted-foreground">
+					Feed envelopes with the flap unfolded so they go through flat. The page gets taller by the
+					flap; the addresses stay in the same place on the envelope.
+				</p>
+				{#if flapOpen}
+					<div class="space-y-1.5">
+						<Label for="flapHeight">Flap height (in)</Label>
+						<Input
+							id="flapHeight"
+							name="flapHeight"
+							inputmode="decimal"
+							bind:value={flapText}
+							class="max-w-32"
+						/>
+						<p class="text-xs text-muted-foreground">
+							Fractions are fine, like 2 21/32.{#if openHeight}{' '}
+								Envelope with the flap open: {openHeight} in tall.{/if}
+						</p>
+					</div>
+				{:else}
+					<input type="hidden" name="flapHeight" value={data.settings.flapHeight} />
+				{/if}
+			</div>
 			{#each [{ key: 'name', label: 'Name line', min: 8, max: 32, sample: 'The Smith Family', size: data.settings.nameSize }, { key: 'address', label: 'Address', min: 8, max: 18, sample: '123 Holly Lane, Portland, OR 97201', size: data.settings.addressSize }, { key: 'return', label: 'Return address', min: 6, max: 18, sample: 'The Kempens, 100 Holly Lane', size: data.settings.returnSize }] as const as part (part.key)}
 				<div class="grid grid-cols-[1fr_6rem] gap-3">
 					<div class="space-y-1.5">
