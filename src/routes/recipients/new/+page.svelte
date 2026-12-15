@@ -5,6 +5,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
 	import { emptyRecipient } from '#lib/recipients.js';
+	import { listSearch } from '#lib/list-return.svelte.js';
 	import { ADDRESS_FIELDS, type AddressValues } from '#lib/address-photo.js';
 	import { statusLabels } from '#lib/season.js';
 	import type { PageProps } from './$types';
@@ -33,7 +34,7 @@
 	errors={form?.errors}
 	allTags={data.allTags}
 	submitLabel="Add"
-	cancelHref={resolve('/')}
+	cancelHref={resolve('/') + listSearch()}
 >
 	{#snippet extra()}
 		<div class="space-y-1.5">
