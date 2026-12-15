@@ -7,6 +7,8 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import TagIcon from '@lucide/svelte/icons/tag';
+	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -20,13 +22,16 @@
 		queryFromParams,
 		queryToParams,
 		realName,
+		defaultQuery,
 		sortOptions,
+		type SortKey,
 		type ListQuery,
 		type StatusFilter
 	} from '#lib/list.js';
 	import { formatAddress, statusLabels } from '#lib/season.js';
 	import { mergeTags, removeTags, sameTag, splitTags, tagCounts } from '#lib/tags.js';
 	import { cn } from '#lib/utils.js';
+	import { rememberListSearch } from '#lib/list-return.svelte.js';
 	import type { CardStatus } from '#lib/server/db/schema.js';
 	import type { PageProps } from './$types';
 
@@ -40,6 +45,7 @@
 	// Keep the filters in the address bar so Back and refresh keep your place.
 	$effect(() => {
 		const params = queryToParams(query).toString();
+		rememberListSearch(params ? `?${params}` : '');
 		if (params !== page.url.searchParams.toString()) {
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- path is resolved, only the query is added
 			void goto(resolve('/') + (params ? `?${params}` : ''), { replace: true, shallow: true });
@@ -93,13 +99,69 @@
 		tagCounts(data.recipients.filter((r) => selected.includes(r.id)).map((r) => r.tags))
 	);
 	const missingAddress = $derived(data.recipients.filter((r) => !hasAddress(r)).length);
-	const isFiltered = $derived(
-		query.search !== '' ||
-			query.status !== 'all' ||
-			query.round !== 'any' ||
-			query.tag !== '' ||
-			query.noAddress
+	const roundLabel = (round: string) => (round === 'none' ? 'Not in a round' : `Round ${round}`);
+	const roundChoices = $derived([
+		{ value: 'any', label: 'Any', count: data.recipients.length },
+		{
+			value: 'none',
+			label: roundLabel('none'),
+			count: data.recipients.filter((r) => r.printRound === null).length
+		},
+		...rounds.map((n) => ({
+			value: String(n),
+			label: roundLabel(String(n)),
+			count: data.recipients.filter((r) => r.printRound === n).length
+		}))
+	]);
+	// Every filter in use, as removable pills, so it's clear why people are missing.
+	const active = $derived(
+		[
+			query.search && {
+				key: 'search',
+				label: `“${query.search}”`,
+				clear: () => (query.search = '')
+			},
+			query.status !== 'all' && {
+				key: 'status',
+				label: statusLabels[query.status],
+				clear: () => (query.status = 'all')
+			},
+			query.tag && {
+				key: 'tag',
+				label: query.tag === NO_TAG ? 'No tag' : `Tag: ${query.tag}`,
+				clear: () => (query.tag = '')
+			},
+			query.round !== 'any' && {
+				key: 'round',
+				label: roundLabel(query.round),
+				clear: () => (query.round = 'any')
+			},
+			query.noAddress && {
+				key: 'noAddress',
+				label: 'Missing an address',
+				clear: () => (query.noAddress = false)
+			},
+			query.sort !== defaultQuery.sort && {
+				key: 'sort',
+				label: `Sorted by ${sortOptions[query.sort].toLowerCase()}`,
+				clear: () => (query.sort = defaultQuery.sort)
+			}
+		].filter((f) => !!f)
 	);
+	// Choices tucked away under "Filter & sort", counted on its button.
+	const moreFilters = $derived(
+		[
+			query.tag !== '',
+			query.round !== 'any',
+			query.noAddress,
+			query.sort !== defaultQuery.sort
+		].filter(Boolean).length
+	);
+	let showFilters = $state(false);
+	const chip =
+		'flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-sm whitespace-nowrap';
+	const chipOn = 'border-primary bg-primary text-primary-foreground';
+	const chipOff = 'bg-background hover:bg-accent';
 
 	const statusTone: Record<CardStatus, string> = {
 		pending: 'border-border bg-background',
@@ -122,7 +184,7 @@
 		selected = [];
 	};
 	const clearFilters = () => {
-		query = { ...query, search: '', status: 'all', round: 'any', tag: '', noAddress: false };
+		query = { ...defaultQuery };
 	};
 
 	// The bulk bar's tag menu: "add:Family", "remove:Family" or "new" (asks for a name).
@@ -270,63 +332,126 @@
 			{/each}
 		</div>
 
-		{#if tags.length}
-			<div class="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1" role="group" aria-label="Tags">
-				{#each [{ tag: '', count: data.recipients.length }, ...tags, ...(untagged ? [{ tag: NO_TAG, count: untagged }] : [])] as t (t.tag)}
-					{@const on = t.tag === '' ? query.tag === '' : sameTag(query.tag, t.tag)}
+		<div class="flex items-center gap-2 text-sm">
+			<Button
+				variant={showFilters || moreFilters ? 'secondary' : 'outline'}
+				size="sm"
+				aria-expanded={showFilters}
+				aria-controls="more-filters"
+				onclick={() => (showFilters = !showFilters)}
+			>
+				<SlidersHorizontalIcon />
+				Filter & sort
+				{#if moreFilters}
+					<span
+						class="ml-0.5 rounded-full bg-primary px-1.5 text-xs leading-5 text-primary-foreground"
+					>
+						{moreFilters}
+					</span>
+				{/if}
+				<ChevronDownIcon class={cn('transition-transform', showFilters && 'rotate-180')} />
+			</Button>
+			<Button
+				class="ml-auto"
+				variant={selecting ? 'secondary' : 'ghost'}
+				size="sm"
+				onclick={() => {
+					tagging = null;
+					if (selecting) stopSelecting();
+					else selecting = true;
+				}}
+			>
+				{selecting ? 'Done' : 'Select'}
+			</Button>
+		</div>
+
+		{#if showFilters}
+			<div id="more-filters" class="space-y-3 rounded-lg border bg-muted/40 p-3">
+				{#if tags.length}
+					<div class="space-y-1.5">
+						<p class="text-xs font-medium text-muted-foreground">Tag</p>
+						<div class="flex flex-wrap gap-1.5" role="group" aria-label="Tag">
+							{#each [{ tag: '', count: data.recipients.length }, ...tags, ...(untagged ? [{ tag: NO_TAG, count: untagged }] : [])] as t (t.tag)}
+								{@const on = t.tag === '' ? query.tag === '' : sameTag(query.tag, t.tag)}
+								<button
+									type="button"
+									class={cn(chip, on ? chipOn : chipOff)}
+									aria-pressed={on}
+									onclick={() => (query.tag = t.tag)}
+								>
+									{#if t.tag !== '' && t.tag !== NO_TAG}<TagIcon class="size-3 opacity-60" />{/if}
+									{t.tag === '' ? 'Any' : t.tag === NO_TAG ? 'No tag' : t.tag}
+									<span class="opacity-70">{t.count}</span>
+								</button>
+							{/each}
+						</div>
+					</div>
+				{/if}
+				<div class="space-y-1.5">
+					<p class="text-xs font-medium text-muted-foreground">Print round</p>
+					<div class="flex flex-wrap gap-1.5" role="group" aria-label="Print round">
+						{#each roundChoices as c (c.value)}
+							<button
+								type="button"
+								class={cn(chip, query.round === c.value ? chipOn : chipOff)}
+								aria-pressed={query.round === c.value}
+								onclick={() => (query.round = c.value)}
+							>
+								{c.label}
+								<span class="opacity-70">{c.count}</span>
+							</button>
+						{/each}
+					</div>
+				</div>
+				<div class="space-y-1.5">
+					<p class="text-xs font-medium text-muted-foreground">Address</p>
+					<div class="flex flex-wrap gap-1.5" role="group" aria-label="Address">
+						{#each [false, true] as only (only)}
+							<button
+								type="button"
+								class={cn(chip, query.noAddress === only ? chipOn : chipOff)}
+								aria-pressed={query.noAddress === only}
+								onclick={() => (query.noAddress = only)}
+							>
+								{only ? 'Missing an address' : 'Any'}
+								<span class="opacity-70">{only ? missingAddress : data.recipients.length}</span>
+							</button>
+						{/each}
+					</div>
+				</div>
+				<div class="space-y-1.5">
+					<p class="text-xs font-medium text-muted-foreground">Sort by</p>
+					<div class="flex flex-wrap gap-1.5" role="group" aria-label="Sort by">
+						{#each Object.entries(sortOptions) as [key, label] (key)}
+							<button
+								type="button"
+								class={cn(chip, query.sort === key ? chipOn : chipOff)}
+								aria-pressed={query.sort === key}
+								onclick={() => (query.sort = key as SortKey)}
+							>
+								{label}
+							</button>
+						{/each}
+					</div>
+				</div>
+			</div>
+		{/if}
+
+		{#if active.length}
+			<div class="flex flex-wrap items-center gap-1.5 text-sm" aria-label="Filters in use">
+				{#each active as f (f.key)}
 					<button
 						type="button"
-						class={cn(
-							'flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-sm whitespace-nowrap',
-							on
-								? 'border-primary bg-primary text-primary-foreground'
-								: 'bg-background hover:bg-accent'
-						)}
-						aria-pressed={on}
-						onclick={() => (query.tag = on && t.tag !== '' ? '' : t.tag)}
+						class="flex items-center gap-1 rounded-full border border-primary/30 bg-primary/5 py-0.5 pr-1.5 pl-2.5"
+						aria-label="Remove filter: {f.label}"
+						onclick={f.clear}
 					>
-						{#if t.tag !== '' && t.tag !== NO_TAG}<TagIcon class="size-3 opacity-60" />{/if}
-						{t.tag === '' ? 'All tags' : t.tag === NO_TAG ? 'No tag' : t.tag}
-						<span class="opacity-70">{t.count}</span>
+						{f.label}
+						<XIcon class="size-3.5 opacity-60" />
 					</button>
 				{/each}
 			</div>
 		{/if}
-
-		<div class="flex flex-wrap items-center gap-2 text-sm">
-			<NativeSelect bind:value={query.round} aria-label="Print round">
-				<NativeSelectOption value="any">Any round</NativeSelectOption>
-				<NativeSelectOption value="none">No round</NativeSelectOption>
-				{#each rounds as n (n)}
-					<NativeSelectOption value={String(n)}>Round {n}</NativeSelectOption>
-				{/each}
-			</NativeSelect>
-			<NativeSelect bind:value={query.sort} aria-label="Sort by">
-				{#each Object.entries(sortOptions) as [key, label] (key)}
-					<NativeSelectOption value={key}>Sort: {label}</NativeSelectOption>
-				{/each}
-			</NativeSelect>
-			<label class="flex items-center gap-1.5">
-				<Checkbox bind:checked={query.noAddress} />
-				No address
-			</label>
-			<div class="ml-auto flex items-center gap-1">
-				{#if isFiltered}
-					<Button variant="ghost" size="sm" onclick={clearFilters}>Clear</Button>
-				{/if}
-				<Button
-					variant={selecting ? 'secondary' : 'ghost'}
-					size="sm"
-					onclick={() => {
-						tagging = null;
-						if (selecting) stopSelecting();
-						else selecting = true;
-					}}
-				>
-					{selecting ? 'Done' : 'Select'}
-				</Button>
-			</div>
-		</div>
 
 		<div class="flex items-center gap-2 text-sm text-muted-foreground">
 			{#if selecting}
@@ -342,6 +467,11 @@
 					? `${visible.length} people`
 					: `${visible.length} of ${data.recipients.length} people`}
 			</span>
+			{#if active.length}
+				<Button variant="link" size="sm" class="h-auto px-1" onclick={clearFilters}>
+					Clear all
+				</Button>
+			{/if}
 		</div>
 
 		{#if visible.length === 0}

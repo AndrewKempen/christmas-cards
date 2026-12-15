@@ -14,10 +14,14 @@
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import { statusLabels } from '#lib/season.js';
 	import { canMail } from '#lib/envelope.js';
+	import { listSearch } from '#lib/list-return.svelte.js';
 	import { logPrinted, openEnvelopePdf } from '#lib/print-envelopes.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+
+	// Back to the list with the filters it had.
+	const listHref = $derived(resolve('/') + listSearch());
 
 	const submitOnChange = (event: Event) =>
 		(event.currentTarget as HTMLSelectElement).form?.requestSubmit();
@@ -54,7 +58,7 @@
 </script>
 
 <div class="mb-4 flex items-center gap-2">
-	<Button variant="ghost" size="icon" href={resolve('/')} aria-label="Back to list">
+	<Button variant="ghost" size="icon" href={listHref} aria-label="Back to list">
 		<ArrowLeftIcon />
 	</Button>
 	<h1 class="truncate text-xl font-semibold">{data.person.envelopeName}</h1>
@@ -151,7 +155,7 @@
 	errors={form && 'errors' in form ? form.errors : []}
 	allTags={data.allTags}
 	submitLabel="Save changes"
-	cancelHref={resolve('/')}
+	cancelHref={listHref}
 />
 
 <Separator class="my-6" />

@@ -7,6 +7,7 @@
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 	import { reloadIfStale } from '#lib/stale-app.js';
+	import { listSearch } from '#lib/list-return.svelte.js';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
@@ -67,14 +68,17 @@
 				</a>
 				<nav class="ml-auto flex text-sm sm:gap-0.5">
 					{#each links as link (link.path)}
+						<!-- The list link keeps the list's filters, so coming back lands where you were. -->
+						<!-- eslint-disable svelte/no-navigation-without-resolve -->
 						<a
-							href={resolve(link.path)}
+							href={resolve(link.path) + (link.path === '/' ? listSearch() : '')}
 							class="rounded-md px-1.5 py-1.5 whitespace-nowrap hover:bg-accent sm:px-2.5"
 							class:bg-accent={page.url.pathname === link.path}
 							aria-current={page.url.pathname === link.path ? 'page' : undefined}
 						>
 							{link.label}
 						</a>
+						<!-- eslint-enable svelte/no-navigation-without-resolve -->
 					{/each}
 				</nav>
 			</div>
