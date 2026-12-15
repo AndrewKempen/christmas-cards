@@ -10,7 +10,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { NAME_GAP, RETURN_MARGIN, canMail, envelopeLines } from '#lib/envelope.js';
-	import { envelopeDimensions, fonts } from '#lib/settings.js';
+	import { envelopeDimensions, fonts, formatInches, pageDimensions } from '#lib/settings.js';
 	import { statusLabels } from '#lib/season.js';
 	import { cn } from '#lib/utils.js';
 	import { logPrinted, openEnvelopePdf } from '#lib/print-envelopes.js';
@@ -46,6 +46,7 @@
 	const missingAddress = $derived(inRound.filter((p) => !canMail(p)));
 	const toMark = $derived(toPrint.filter((p) => p.status !== 'mailed'));
 	const size = $derived(envelopeDimensions(data.settings));
+	const paper = $derived(pageDimensions(data.settings));
 	const sample = $derived(toPrint[0] ?? inRound[0]);
 
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -145,6 +146,30 @@
 		{#if sample}
 			<!-- Rough preview of the layout. The PDF is what actually prints. -->
 			<div class="mx-auto w-full max-w-md" style="container-type: inline-size">
+				{#if paper.flap}
+					<!-- The open flap, above the envelope's top edge. Nothing prints here. -->
+					<div class="relative w-full" style="aspect-ratio: {size.width} / {paper.flap}">
+						<svg
+							class="absolute inset-0 size-full text-gray-300"
+							viewBox="0 0 100 100"
+							preserveAspectRatio="none"
+							aria-hidden="true"
+						>
+							<polygon
+								points="0,100 12,2 88,2 100,100"
+								fill="white"
+								stroke="currentColor"
+								stroke-dasharray="4 3"
+								vector-effect="non-scaling-stroke"
+							/>
+						</svg>
+						<span
+							class="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground"
+						>
+							Flap open ({formatInches(paper.flap)} in)
+						</span>
+					</div>
+				{/if}
 				<div
 					class="relative w-full rounded-sm border bg-white text-black shadow-sm"
 					style="aspect-ratio: {size.width} / {size.height}; --pt: calc(100cqw / {size.width * 72})"
@@ -222,9 +247,18 @@
 					<summary class="cursor-pointer">Printing tips for the ET-8550</summary>
 					<ul class="mt-2 list-disc space-y-1 pl-5">
 						<li>
-							In the print dialog choose your envelope size ({size.width} × {size.height} in) and print
-							at <strong>Actual size / 100%</strong>, not "Fit to page".
+							In the print dialog choose a paper size of {formatInches(paper.width)} × {formatInches(
+								paper.height
+							)} in{paper.flap ? ' (the envelope with its flap open)' : ''} and print at
+							<strong>Actual size / 100%</strong>, not "Fit to page".
 						</li>
+						{#if paper.flap}
+							<li>
+								Flap-open mode: unfold the flap and load each envelope so the
+								<strong>open flap goes into the printer first</strong>, printable side as usual.
+								Check with the test envelope first.
+							</li>
+						{/if}
 						<li>
 							Print the test envelope on a sheet of plain paper first and hold it against an
 							envelope to check the position and which way to feed it.

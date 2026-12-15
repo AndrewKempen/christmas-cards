@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { buildEnvelopePdf, canMail, envelopeLines, recipientBlock } from './envelope.js';
-import { defaultSettings, parseSettings } from './settings.js';
+import {
+	defaultSettings,
+	formatInches,
+	pageDimensions,
+	parseInches,
+	parseSettings
+} from './settings.js';
 
 const smith = {
 	envelopeName: 'The Smith Family',
@@ -67,6 +73,38 @@ describe('buildEnvelopePdf', () => {
 			)
 		);
 		expect(doc.getPage(0).getSize()).toEqual({ width: 7.5 * 72, height: 5 * 72 });
+	});
+	it('adds the open flap above the envelope in flap-open mode', async () => {
+		const settings = parseSettings({ flapOpen: 'on', flapHeight: '2 21/32' });
+		const doc = await PDFDocument.load(await buildEnvelopePdf([smith], settings));
+		expect(doc.getPage(0).getSize()).toEqual({ width: 7.25 * 72, height: (7 + 29 / 32) * 72 });
+	});
+});
+
+describe('flap-open settings', () => {
+	it('is off by default, with a flap that makes an A7 7 29/32 in tall', () => {
+		expect(defaultSettings.flapOpen).toBe(false);
+		expect(formatInches(pageDimensions({ ...defaultSettings, flapOpen: true }).height)).toBe(
+			'7 29/32'
+		);
+		expect(pageDimensions(defaultSettings).height).toBe(5.25);
+	});
+	it('reads the checkbox from a form or saved JSON', () => {
+		expect(parseSettings({ flapOpen: 'on' }).flapOpen).toBe(true);
+		expect(parseSettings({ flapOpen: true }).flapOpen).toBe(true);
+		expect(parseSettings({}).flapOpen).toBe(false);
+	});
+	it('reads inches as decimals or fractions', () => {
+		expect(parseInches('2 21/32')).toBe(2 + 21 / 32);
+		expect(parseInches('21/32"')).toBe(21 / 32);
+		expect(parseSettings({ flapHeight: '2.5' }).flapHeight).toBe(2.5);
+		expect(parseSettings({ flapHeight: 'nonsense' }).flapHeight).toBe(defaultSettings.flapHeight);
+	});
+	it('formats inches to the nearest 1/32', () => {
+		expect(formatInches(2.65625)).toBe('2 21/32');
+		expect(formatInches(7.25)).toBe('7 1/4');
+		expect(formatInches(5)).toBe('5');
+		expect(formatInches(0.5)).toBe('1/2');
 	});
 });
 
