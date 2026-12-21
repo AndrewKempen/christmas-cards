@@ -4,6 +4,8 @@
 	import { onMount, tick } from 'svelte';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import CheckIcon from '@lucide/svelte/icons/check';
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
 	import CloudOffIcon from '@lucide/svelte/icons/cloud-off';
 	import LoaderIcon from '@lucide/svelte/icons/loader-circle';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -12,13 +14,17 @@
 	import {
 		applyOp,
 		enqueue,
+		filterPeople,
+		parseFilter,
 		parseOp,
 		searchPeople,
+		type DeliverFilter,
 		type DeliverOp,
 		type DeliverPerson
 	} from '#lib/deliver.js';
 	import { realName } from '#lib/list.js';
 	import { statusLabels } from '#lib/season.js';
+	import { tagCounts } from '#lib/tags.js';
 	import { cn } from '#lib/utils.js';
 	import type { CardStatus } from '#lib/server/db/schema.js';
 	import type { PageProps } from './$types';
@@ -26,6 +32,7 @@
 	let { data }: PageProps = $props();
 
 	const STORE_KEY = 'deliver-outbox';
+	const FILTER_KEY = 'deliver-filter';
 	const isStatus = (s: unknown): s is CardStatus => typeof s === 'string' && s in statusLabels;
 
 	let search = $state('');
@@ -55,7 +62,38 @@
 			data.people
 		)
 	);
-	const results = $derived(searchPeople(people, search));
+
+	// ---- Filters: a shorter list for e.g. church. Kept on this phone between visits. ----
+	let filter = $state<DeliverFilter>({ tags: [], hideDelivered: false });
+	let showFilters = $state(false);
+	/**
+	 * People marked on this visit stay on screen even when handed-out people are hidden,
+	 * so the list doesn't jump under your finger and a wrong tap can be undone in place.
+	 */
+	let keep = $state<string[]>([]);
+	const filtering = $derived(filter.tags.length > 0 || filter.hideDelivered);
+	const allTags = $derived(tagCounts(people.map((p) => p.tags)));
+	const inFilter = $derived(new Set([...filterPeople(people, filter).map((p) => p.id), ...keep]));
+	const setFilter = (next: DeliverFilter) => {
+		filter = next;
+		keep = [];
+		try {
+			localStorage.setItem(FILTER_KEY, JSON.stringify(next));
+		} catch {
+			// Private browsing: the filter just won't be remembered.
+		}
+	};
+	const toggleTag = (tag: string) =>
+		setFilter({
+			...filter,
+			tags: filter.tags.includes(tag) ? filter.tags.filter((t) => t !== tag) : [...filter.tags, tag]
+		});
+
+	const matches = $derived(searchPeople(people, search));
+	const results = $derived(matches.filter((p) => inFilter.has(p.id)));
+	/** Typed-name matches the filters hide, shown below so nobody gets added twice. */
+	const outside = $derived(search.trim() ? matches.filter((p) => !inFilter.has(p.id)) : []);
+	const shownCount = $derived(people.filter((p) => inFilter.has(p.id)).length);
 	const unsavedIds = $derived(
 		new Set([...(sending ? [sending] : []), ...waiting].map((o) => o.id))
 	);
@@ -63,7 +101,7 @@
 	const deliveredCount = $derived(people.filter((p) => p.status === 'hand_delivered').length);
 	const typedName = $derived(search.trim().replace(/\s+/g, ' '));
 	const exactMatch = $derived(
-		results.some((p) => p.envelopeName.toLowerCase() === typedName.toLowerCase())
+		matches.some((p) => p.envelopeName.toLowerCase() === typedName.toLowerCase())
 	);
 
 	const nameOf = (id: string, fallback = 'That change') =>
@@ -167,6 +205,11 @@
 
 	onMount(() => {
 		try {
+			filter = parseFilter(JSON.parse(localStorage.getItem(FILTER_KEY) ?? '{}'));
+		} catch {
+			localStorage.removeItem(FILTER_KEY);
+		}
+		try {
 			const stored: unknown = JSON.parse(localStorage.getItem(STORE_KEY) ?? '[]');
 			if (Array.isArray(stored) && stored.length) {
 				waiting = stored.map((o) => parseOp(o, isStatus)).filter((o): o is DeliverOp => o !== null);
@@ -213,6 +256,7 @@
 		if (p.status !== 'hand_delivered') {
 			const prev = { status: p.status, printRound: p.printRound };
 			before.set(p.id, prev);
+			if (filtering && !keep.includes(p.id)) keep = [...keep, p.id];
 			setStatus(p, 'hand_delivered', null);
 			showToast({
 				text: `${p.envelopeName} handed out`,
@@ -236,7 +280,9 @@
 		const name = typedName;
 		if (!name) return;
 		const id = crypto.randomUUID();
-		queue({ kind: 'add', id, name });
+		const tags = filter.tags;
+		queue(tags.length ? { kind: 'add', id, name, tags } : { kind: 'add', id, name });
+		if (filtering) keep = [...keep, id];
 		showToast({
 			text: `Added ${name}, handed out`,
 			undo: () => {
@@ -252,9 +298,69 @@
 		if (e.key !== 'Enter' || !typedName) return;
 		e.preventDefault();
 		if (results.length === 1 && results[0].status !== 'hand_delivered') tap(results[0]);
-		else if (results.length === 0) quickAdd();
+		else if (results.length === 0 && outside.length === 0) quickAdd();
 	};
 </script>
+
+{#snippet row(p: DeliverPerson)}
+	{@const done = p.status === 'hand_delivered'}
+	{@const unsaved = unsavedIds.has(p.id)}
+	<li>
+		<button
+			type="button"
+			onclick={() => tap(p)}
+			aria-pressed={done}
+			class={cn(
+				'flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-accent',
+				done && 'bg-emerald-50/60'
+			)}
+		>
+			<span class="min-w-0 flex-1">
+				<span class="block text-lg leading-snug font-medium break-words">
+					{p.envelopeName}
+					{#if realName(p)}
+						<span class="text-base font-normal whitespace-nowrap text-muted-foreground">
+							({realName(p)})
+						</span>
+					{/if}
+				</span>
+				<span class="block truncate text-sm">
+					{#if unsaved}
+						<span class={problem ? 'text-amber-700' : 'text-muted-foreground'}>
+							{problem ? 'Not saved yet' : 'Saving…'}
+						</span>
+					{:else if done}
+						<span class="text-emerald-700">Handed out</span>
+					{:else if p.status !== 'pending'}
+						<span class="text-muted-foreground">{statusLabels[p.status]}</span>
+					{/if}
+					{#if !p.hasAddress}
+						<span class="text-amber-700">
+							{unsaved || done || p.status !== 'pending' ? ' · ' : ''}No address
+						</span>
+					{:else if p.city}
+						<span class="text-muted-foreground">
+							{unsaved || done || p.status !== 'pending' ? ' · ' : ''}{p.city}
+						</span>
+					{/if}
+				</span>
+			</span>
+			<span
+				class={cn(
+					'flex size-11 shrink-0 items-center justify-center rounded-full border-2',
+					done ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-border'
+				)}
+				aria-hidden="true"
+			>
+				{#if unsaved && !problem}
+					<LoaderIcon class={cn('size-5 animate-spin', !done && 'text-muted-foreground')} />
+				{:else if done}
+					<CheckIcon class="size-6" strokeWidth={3} />
+				{/if}
+			</span>
+		</button>
+	</li>
+{/snippet}
 
 <svelte:head>
 	<title>Hand out cards</title>
@@ -316,6 +422,90 @@
 			{/if}
 		</div>
 
+		<div class="flex items-center gap-2 text-sm">
+			<button
+				type="button"
+				class={cn(
+					'flex min-h-10 items-center gap-1.5 rounded-full border px-3 font-medium',
+					filtering ? 'border-primary bg-primary text-primary-foreground' : 'bg-background'
+				)}
+				aria-expanded={showFilters}
+				aria-controls="hand-out-filters"
+				onclick={() => (showFilters = !showFilters)}
+			>
+				<SlidersHorizontalIcon class="size-4" />
+				Filter
+				<ChevronDownIcon class={cn('size-4 transition-transform', showFilters && 'rotate-180')} />
+			</button>
+			{#if filtering}
+				<span class="min-w-0 flex-1 truncate text-muted-foreground">
+					{[...filter.tags, ...(filter.hideDelivered ? ['still to hand out'] : [])].join(' · ')}
+				</span>
+				<span class="shrink-0 text-muted-foreground">{shownCount} of {people.length}</span>
+				<button
+					type="button"
+					class="-mr-1 flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground"
+					onclick={() => setFilter({ tags: [], hideDelivered: false })}
+					aria-label="Clear filters"
+				>
+					<XIcon class="size-5" />
+				</button>
+			{:else}
+				<span class="text-muted-foreground">Everyone ({people.length})</span>
+			{/if}
+		</div>
+
+		{#if showFilters}
+			<div id="hand-out-filters" class="space-y-3 rounded-xl border bg-muted/40 p-3">
+				{#if allTags.length}
+					<div class="space-y-1.5">
+						<p class="text-xs font-medium text-muted-foreground">
+							Only people tagged (pick one or more)
+						</p>
+						<div class="flex flex-wrap gap-2" role="group" aria-label="Tags">
+							{#each allTags as t (t.tag)}
+								{@const on = filter.tags.includes(t.tag)}
+								<button
+									type="button"
+									aria-pressed={on}
+									onclick={() => toggleTag(t.tag)}
+									class={cn(
+										'flex min-h-10 items-center gap-1 rounded-full border px-3.5 text-base',
+										on ? 'border-primary bg-primary text-primary-foreground' : 'bg-background'
+									)}
+								>
+									{#if on}<CheckIcon class="size-4" />{/if}
+									{t.tag}
+									<span class={on ? 'opacity-80' : 'text-muted-foreground'}>{t.count}</span>
+								</button>
+							{/each}
+						</div>
+					</div>
+				{:else}
+					<p class="text-sm text-muted-foreground">
+						Nobody has a tag yet. Add tags like “Church” from the main list.
+					</p>
+				{/if}
+				<label class="flex min-h-11 items-center gap-3 text-base">
+					<input
+						type="checkbox"
+						class="size-5 accent-primary"
+						checked={filter.hideDelivered}
+						onchange={(e) => setFilter({ ...filter, hideDelivered: e.currentTarget.checked })}
+					/>
+					Hide people already handed out
+				</label>
+				<button
+					type="button"
+					class="w-full rounded-lg bg-primary py-2.5 font-medium text-primary-foreground"
+					onclick={() => (showFilters = false)}
+				>
+					Show {shownCount}
+					{shownCount === 1 ? 'person' : 'people'}
+				</button>
+			</div>
+		{/if}
+
 		{#if problem === 'signin'}
 			<div class="flex items-center gap-2 rounded-lg bg-red-50 p-2.5 text-sm text-red-900">
 				<span class="flex-1">
@@ -343,69 +533,37 @@
 
 	<ul class="divide-y">
 		{#each results as p (p.id)}
-			{@const done = p.status === 'hand_delivered'}
-			{@const unsaved = unsavedIds.has(p.id)}
-			<li>
-				<button
-					type="button"
-					onclick={() => tap(p)}
-					aria-pressed={done}
-					class={cn(
-						'flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-accent',
-						done && 'bg-emerald-50/60'
-					)}
-				>
-					<span class="min-w-0 flex-1">
-						<span class="block text-lg leading-snug font-medium break-words">
-							{p.envelopeName}
-							{#if realName(p)}
-								<span class="text-base font-normal whitespace-nowrap text-muted-foreground">
-									({realName(p)})
-								</span>
-							{/if}
-						</span>
-						<span class="block truncate text-sm">
-							{#if unsaved}
-								<span class={problem ? 'text-amber-700' : 'text-muted-foreground'}>
-									{problem ? 'Not saved yet' : 'Saving…'}
-								</span>
-							{:else if done}
-								<span class="text-emerald-700">Handed out</span>
-							{:else if p.status !== 'pending'}
-								<span class="text-muted-foreground">{statusLabels[p.status]}</span>
-							{/if}
-							{#if !p.hasAddress}
-								<span class="text-amber-700">
-									{unsaved || done || p.status !== 'pending' ? ' · ' : ''}No address
-								</span>
-							{:else if p.city}
-								<span class="text-muted-foreground">
-									{unsaved || done || p.status !== 'pending' ? ' · ' : ''}{p.city}
-								</span>
-							{/if}
-						</span>
-					</span>
-					<span
-						class={cn(
-							'flex size-11 shrink-0 items-center justify-center rounded-full border-2',
-							done ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-border'
-						)}
-						aria-hidden="true"
-					>
-						{#if unsaved && !problem}
-							<LoaderIcon class={cn('size-5 animate-spin', !done && 'text-muted-foreground')} />
-						{:else if done}
-							<CheckIcon class="size-6" strokeWidth={3} />
-						{/if}
-					</span>
-				</button>
-			</li>
+			{@render row(p)}
 		{/each}
 	</ul>
 
+	{#if filtering && !typedName && results.length === 0}
+		<p class="px-4 py-6 text-center text-muted-foreground">
+			Nobody left with these filters.
+			<button
+				type="button"
+				class="font-medium underline"
+				onclick={() => setFilter({ tags: [], hideDelivered: false })}
+			>
+				Show everyone
+			</button>
+		</p>
+	{/if}
+
+	{#if outside.length}
+		<p class="border-t bg-muted/40 px-4 pt-4 pb-2 text-sm text-muted-foreground">
+			Also matching, but outside your filters
+		</p>
+		<ul class="divide-y border-b">
+			{#each outside as p (p.id)}
+				{@render row(p)}
+			{/each}
+		</ul>
+	{/if}
+
 	{#if typedName && !exactMatch}
 		<div class="px-3 pt-3">
-			{#if results.length === 0}
+			{#if results.length === 0 && outside.length === 0}
 				<p class="px-1 pb-2 text-sm text-muted-foreground">Nobody called “{typedName}” yet.</p>
 			{/if}
 			<button
@@ -416,7 +574,10 @@
 				<PlusIcon class="size-6 shrink-0" />
 				<span class="min-w-0 flex-1">
 					<span class="block truncate text-lg font-medium">Add “{typedName}”</span>
-					<span class="block text-sm">Marks them handed out. Add the address later.</span>
+					<span class="block text-sm">
+						Marks them handed out{filter.tags.length ? `, tagged ${filter.tags.join(', ')}` : ''}.
+						Add the address later.
+					</span>
 				</span>
 			</button>
 		</div>

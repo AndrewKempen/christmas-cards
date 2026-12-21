@@ -3,6 +3,8 @@ import { isCardStatus } from './server/cards.js';
 import {
 	applyOp,
 	enqueue,
+	filterPeople,
+	parseFilter,
 	parseOp,
 	searchPeople,
 	splitName,
@@ -21,6 +23,7 @@ const person = (over: Partial<DeliverPerson>): DeliverPerson => ({
 	hasAddress: true,
 	status: 'pending',
 	printRound: null,
+	tags: [],
 	...over
 });
 
@@ -119,5 +122,61 @@ describe('parseOp', () => {
 			parseOp({ kind: 'set', id: id1, status: 'to_mail', printRound: 0 }, isCardStatus)
 		).toBeNull();
 		expect(parseOp(null, isCardStatus)).toBeNull();
+	});
+});
+
+describe('filterPeople', () => {
+	const church = person({ id: id1, envelopeName: 'A', tags: ['Church'] });
+	const done = person({
+		id: id2,
+		envelopeName: 'B',
+		tags: ['Church', 'Family'],
+		status: 'hand_delivered'
+	});
+	const work = person({ id: '33333333-3333-4333-8333-333333333333', tags: ['Work'] });
+	const all = [church, done, work];
+
+	it('keeps everyone with no filter', () => {
+		expect(filterPeople(all, { tags: [], hideDelivered: false })).toEqual(all);
+	});
+	it('keeps anyone with any chosen tag, ignoring case', () => {
+		expect(filterPeople(all, { tags: ['church'], hideDelivered: false })).toEqual([church, done]);
+		expect(filterPeople(all, { tags: ['Family', 'Work'], hideDelivered: false })).toEqual([
+			done,
+			work
+		]);
+	});
+	it('hides people already handed out', () => {
+		expect(filterPeople(all, { tags: ['Church'], hideDelivered: true })).toEqual([church]);
+		expect(filterPeople(all, { tags: [], hideDelivered: true })).toEqual([church, work]);
+	});
+});
+
+describe('parseFilter', () => {
+	it('reads a saved filter and ignores junk', () => {
+		expect(parseFilter({ tags: [' Church ', 'church', 3], hideDelivered: true })).toEqual({
+			tags: ['Church'],
+			hideDelivered: true
+		});
+		expect(parseFilter(null)).toEqual({ tags: [], hideDelivered: false });
+		expect(parseFilter({ hideDelivered: 'yes' })).toEqual({ tags: [], hideDelivered: false });
+	});
+});
+
+describe('quick add with tags', () => {
+	it('keeps the tags on the op and on screen', () => {
+		const op = parseOp(
+			{ kind: 'add', id: id1, name: 'New Person', tags: ['Church'] },
+			isCardStatus
+		);
+		expect(op).toEqual({ kind: 'add', id: id1, name: 'New Person', tags: ['Church'] });
+		expect(applyOp([], op!)[0].tags).toEqual(['Church']);
+	});
+	it('leaves tags off when there are none', () => {
+		expect(parseOp({ kind: 'add', id: id1, name: 'X Y', tags: [] }, isCardStatus)).toEqual({
+			kind: 'add',
+			id: id1,
+			name: 'X Y'
+		});
 	});
 });
