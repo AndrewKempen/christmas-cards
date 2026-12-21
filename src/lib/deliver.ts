@@ -1,6 +1,7 @@
 import { fold } from './list.js';
 import { peopleText, sortLastName, type Person } from './people.js';
 import type { CardStatus } from './server/db/schema.js';
+import { normaliseTags, sameTag } from './tags.js';
 
 /** Someone as the hand-out page shows them. */
 export type DeliverPerson = {
@@ -11,13 +12,14 @@ export type DeliverPerson = {
 	hasAddress: boolean;
 	status: CardStatus;
 	printRound: number | null;
+	tags: string[];
 };
 
 /** A change waiting to be saved. Every op is safe to send twice. */
 export type DeliverOp =
 	| { kind: 'set'; id: string; status: CardStatus; printRound: number | null }
-	/** Quick add: a new person with only a name, already hand delivered. */
-	| { kind: 'add'; id: string; name: string }
+	/** Quick add: a new person with only a name (and the tags being filtered on), already hand delivered. */
+	| { kind: 'add'; id: string; name: string; tags?: string[] }
 	/** Undo of a quick add. */
 	| { kind: 'remove'; id: string };
 
@@ -66,6 +68,26 @@ export const searchPeople = (people: DeliverPerson[], search: string): DeliverPe
 		.map((s) => s.p);
 };
 
+/** What the hand-out list is narrowed to. No tags means everyone. */
+export type DeliverFilter = { tags: string[]; hideDelivered: boolean };
+
+/** People with any of the chosen tags, leaving out those already handed out if asked. */
+export const filterPeople = (people: DeliverPerson[], filter: DeliverFilter): DeliverPerson[] =>
+	people.filter(
+		(p) =>
+			!(filter.hideDelivered && p.status === 'hand_delivered') &&
+			(!filter.tags.length || p.tags.some((t) => filter.tags.some((f) => sameTag(t, f))))
+	);
+
+/** Reads a saved filter, tolerating anything odd. */
+export const parseFilter = (v: unknown): DeliverFilter => {
+	const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
+	return {
+		tags: Array.isArray(o.tags) ? normaliseTags(o.tags) : [],
+		hideDelivered: o.hideDelivered === true
+	};
+};
+
 /** Shows a change on screen before (or while) it saves. */
 export const applyOp = (people: DeliverPerson[], op: DeliverOp): DeliverPerson[] => {
 	if (op.kind === 'set') {
@@ -84,7 +106,8 @@ export const applyOp = (people: DeliverPerson[], op: DeliverOp): DeliverPerson[]
 			city: '',
 			hasAddress: false,
 			status: 'hand_delivered',
-			printRound: null
+			printRound: null,
+			tags: op.tags ?? []
 		}
 	];
 };
@@ -125,7 +148,9 @@ export const parseOp = (
 	}
 	if (o.kind === 'add' && typeof o.name === 'string') {
 		const name = o.name.trim().replace(/\s+/g, ' ').slice(0, 300);
-		return name ? { kind: 'add', id: o.id, name } : null;
+		if (!name) return null;
+		const tags = Array.isArray(o.tags) ? normaliseTags(o.tags) : [];
+		return tags.length ? { kind: 'add', id: o.id, name, tags } : { kind: 'add', id: o.id, name };
 	}
 	if (o.kind === 'remove') return { kind: 'remove', id: o.id };
 	return null;

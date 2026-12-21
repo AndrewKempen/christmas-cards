@@ -6,6 +6,7 @@ import { isCardStatus, setCardStatements } from '#lib/server/cards.js';
 import { eventInsert } from '#lib/server/history.js';
 import { recipient } from '#lib/server/db/schema.js';
 import { seasonFor } from '#lib/season.js';
+import { serialiseTags } from '#lib/tags.js';
 import type { RequestHandler } from './$types';
 
 /**
@@ -51,6 +52,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 					id: op.id,
 					envelopeName: op.name,
 					people: serialisePeople(splitName(op.name)),
+					tags: serialiseTags(op.tags ?? []),
 					updatedBy: by
 				})
 				.onConflictDoNothing(),
